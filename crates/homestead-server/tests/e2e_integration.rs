@@ -109,6 +109,8 @@ async fn spawn_test_server_full(
         live: Arc::new(LiveRegistry::new()),
         alerts: Arc::new(AlertManager::new(discord_webhook, alert_cooldown_secs)),
         mailer: None,
+        releases: None,
+        auto_update_agents: false,
     };
 
     let _ = state.regenerate_ssh_config();

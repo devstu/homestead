@@ -1,11 +1,13 @@
 pub mod addresses;
 pub mod alerts;
+pub mod auto_update;
 pub mod db;
 pub mod health;
 pub mod http;
 pub mod mail;
 pub mod pending;
 pub mod queue;
+pub mod releases;
 pub mod sqlite;
 pub mod ssh_config;
 pub mod state;
