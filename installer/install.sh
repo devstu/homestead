@@ -55,7 +55,8 @@ main() {
     local url urls
     IFS=, read -ra urls <<<"$server_urls"
     for url in "${urls[@]}"; do args+=(--server "$url"); done
-    "$agent" "${args[@]}" --tls-sha256 "$tls_sha256" --token "$enroll_token"
+    local output
+    output=$("$agent" "${args[@]}" --tls-sha256 "$tls_sha256" --token "$enroll_token" | tee /dev/stderr)
 
     echo
     if [[ $("$agent" status) == *"Remote commands: on"* ]]; then
@@ -64,7 +65,13 @@ main() {
         echo "Homestead can read this machine's status and install OS updates, but not run other commands."
         echo "To allow those too: sudo homestead-agent remote-commands on"
     fi
-    echo "REGISTERED. To remove it later: sudo homestead-agent uninstall --purge"
+    echo "To remove the agent later: sudo homestead-agent uninstall --purge"
+    if [[ $output == *"Approval code: "* ]]; then
+        output=${output##*Approval code: }
+        echo "INSTALLED. Now approve this machine in the dashboard. Its code there must be: ${output%%$'\n'*}"
+    else
+        echo "REGISTERED."
+    fi
 }
 
 main "$@"

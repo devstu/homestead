@@ -48,6 +48,22 @@ pub fn verifying_key_from_b64(encoded: &str) -> Result<VerifyingKey> {
     VerifyingKey::from_bytes(&arr).context("invalid Ed25519 public key bytes")
 }
 
+/// A short code for a public key, like `K7QF-2MXB`. A new PC and the dashboard both show it, so that the
+/// owner can tell a PC they just set up from another device that uses its name.
+pub fn approval_code(public_key_b64: &str) -> Result<String> {
+    // No I, L, O or U, which are easy to misread.
+    const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let key = verifying_key_from_b64(public_key_b64)?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"homestead-approval-v1:");
+    hasher.update(key.as_bytes());
+    let code: String = hasher.finalize()[..8]
+        .iter()
+        .map(|b| ALPHABET[(b % 32) as usize] as char)
+        .collect();
+    Ok(format!("{}-{}", &code[..4], &code[4..]))
+}
+
 /// Generate a random 32-byte nonce encoded as standard base64.
 pub fn generate_nonce_b64() -> String {
     let mut buf = [0u8; 32];
@@ -158,6 +174,16 @@ mod tests {
         assert!(verify_challenge(&pk_b64, &machine_id, &nonce, &sig).is_ok());
         assert!(verify_challenge(&pk_b64, "other-machine", &nonce, &sig).is_err());
         assert!(verify_challenge(&pk_b64, &machine_id, "wrong-nonce", &sig).is_err());
+    }
+
+    #[test]
+    fn approval_codes_are_stable_and_differ_between_keys() {
+        // Agents and servers of different versions must agree on the code.
+        let key = B64.encode(SigningKey::from_bytes(&[7; 32]).verifying_key().as_bytes());
+        assert_eq!(approval_code(&key).unwrap(), "K15B-TQ3V");
+        let other = verifying_key_to_b64(&generate_ed25519_keypair().1);
+        assert_ne!(approval_code(&other).unwrap(), approval_code(&key).unwrap());
+        assert!(approval_code("not a key").is_err());
     }
 
     #[test]

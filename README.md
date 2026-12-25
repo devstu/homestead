@@ -35,6 +35,18 @@ homestead updates --all --os linux       # check only; add install
 
 `--group` and `--os` only work with `--all`. The CLI refuses them if the server is too old to honor them.
 
+## Approving new machines
+
+A machine that runs the installer waits until you approve it. Until then the server refuses its connection, and no command, health check or SSH setting includes it. Running the installer again on an approved machine needs no new approval.
+
+```bash
+homestead pending                   # machines waiting, with their codes
+homestead approve K7QF-2MXB
+homestead reject K7QF-2MXB          # or --all
+```
+
+The installer shows the same code on the machine, and so does `homestead-agent status`. The code comes from the machine's key, so another device cannot show it by using the same name. Approve only when the codes match. Up to 50 machines can wait at once.
+
 ## Linux agent
 
 Needs x86_64 and systemd. Install or reinstall:
@@ -48,7 +60,7 @@ curl -fsSL http://YOUR-SERVER:8744/install.sh | sudo bash -s -- --label "Server 
 - To allow `exec` and `shell`, run `sudo homestead-agent remote-commands on` on that machine. Anyone with the admin token then has root there. Use `off` to undo it. Reinstalling keeps the setting. Check it with `sudo homestead-agent status`.
 - To update the agent, run the installer again on that machine. It cannot be updated remotely, because that would let the server run any program as root. The installer itself comes from the server, so run it only while you trust the server.
 - Files: `/usr/local/bin/homestead-agent`, `/var/lib/homestead` (identity and config), `/run/homestead` (scripts, update log).
-- Logs: `journalctl -u homestead-agent`. Remove: `sudo homestead-agent uninstall --purge`. To install again after that, first remove the machine in the dashboard: the server refuses a known machine with a new key.
+- Logs: `journalctl -u homestead-agent`. Remove: `sudo homestead-agent uninstall --purge`. To install again after that, first remove the machine in the dashboard, because the server refuses a known machine with a new key. Then approve it again.
 - The machine ID combines `/etc/machine-id`, the hardware UUID, and the network card's MAC, so cloned VMs differ. A VM cloned *after* the agent was installed copies the saved identity: run the uninstall command above on the clone, then install again.
 - The LAN IP is the default route's. Docker bridges are ignored.
 
@@ -118,10 +130,10 @@ GitHub builds the image for every pull request that changes code (`.github/workf
 To publish, set the version in `Cargo.toml`, merge, then push a matching tag:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.2.0 && git push origin v0.2.0
 ```
 
-That publishes `ghcr.io/devstu/homestead` as `0.1.0` and `latest`.
+That publishes `ghcr.io/devstu/homestead` as `0.2.0` and `latest`.
 
 ## Testing changes
 

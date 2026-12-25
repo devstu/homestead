@@ -133,6 +133,14 @@ pub struct MachineRow {
 #[error("more than one machine is called '{0}'; use its machine ID, and remove any machine you do not recognize")]
 pub struct AmbiguousName(String);
 
+/// What the server knows about a machine that asks to join.
+#[derive(Debug, PartialEq)]
+pub enum Known {
+    Approved(DateTime<Utc>),
+    OtherKey,
+    New,
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UpdateOutcome {
     pub ssh_config_dirty: bool,
@@ -145,6 +153,7 @@ impl Database {
         conn.execute_batch(SCHEMA_SQL)?;
         conn.execute_batch(crate::health::SCHEMA_SQL)?;
         conn.execute_batch(crate::queue::SCHEMA_SQL)?;
+        conn.execute_batch(crate::pending::SCHEMA_SQL)?;
         add_missing_columns(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -156,6 +165,7 @@ impl Database {
         conn.execute_batch(SCHEMA_SQL)?;
         conn.execute_batch(crate::health::SCHEMA_SQL)?;
         conn.execute_batch(crate::queue::SCHEMA_SQL)?;
+        conn.execute_batch(crate::pending::SCHEMA_SQL)?;
         add_missing_columns(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -306,8 +316,30 @@ impl Database {
         Ok(changed > 0)
     }
 
-    /// `None`, and no change, if the machine is already enrolled with a different key. The enrollment token
-    /// is no secret on the network, so it must not be enough to take a machine's place.
+    /// Update a machine that runs the installer again. Never adds one: that needs the owner's approval.
+    pub fn refresh_enrolled_machine(
+        &self,
+        machine_id: &str,
+        public_key_b64: &str,
+        label: Option<&str>,
+        profile: &MachineProfile,
+    ) -> Result<Known> {
+        // One lock for both steps, so that a machine being removed cannot put itself back.
+        let guard = self.conn.lock().unwrap();
+        let known = guard.query_opt(
+            "SELECT 1 FROM machines WHERE machine_id = ?1",
+            &[machine_id.into()],
+        )?;
+        if known.is_none() {
+            return Ok(Known::New);
+        }
+        Ok(match write_enrolled_machine(&guard, machine_id, public_key_b64, label, profile)? {
+            Some(at) => Known::Approved(at),
+            None => Known::OtherKey,
+        })
+    }
+
+    /// Add a machine the owner approved. `None`, and no change, if it is already enrolled with a different key.
     pub fn upsert_enrolled_machine(
         &self,
         machine_id: &str,
@@ -315,57 +347,8 @@ impl Database {
         label: Option<&str>,
         profile: &MachineProfile,
     ) -> Result<Option<DateTime<Utc>>> {
-        let now = Utc::now();
-        let (lan_ip, tailscale_ip) = extract_ips(profile);
-        let ssh_running = profile.ssh_status.as_ref().map(|s| s.running);
-        let profile_json = serde_json::to_string(profile)?;
-
         let guard = self.conn.lock().unwrap();
-        let changed = guard.execute(
-            "INSERT INTO machines (
-                machine_id, public_key_b64, hostname, label, lan_ip, tailscale_ip,
-                logged_in_user, uptime_secs, pending_reboot, ssh_running, agent_version,
-                enrolled_at, last_seen_at, os_type
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
-             ON CONFLICT(machine_id) DO UPDATE SET
-                hostname = excluded.hostname,
-                label = COALESCE(excluded.label, machines.label),
-                lan_ip = COALESCE(excluded.lan_ip, machines.lan_ip),
-                tailscale_ip = COALESCE(excluded.tailscale_ip, machines.tailscale_ip),
-                logged_in_user = excluded.logged_in_user,
-                uptime_secs = excluded.uptime_secs,
-                pending_reboot = excluded.pending_reboot,
-                ssh_running = COALESCE(excluded.ssh_running, machines.ssh_running),
-                agent_version = excluded.agent_version,
-                last_seen_at = excluded.last_seen_at,
-                os_type = excluded.os_type
-             WHERE machines.public_key_b64 = excluded.public_key_b64",
-            &[
-                machine_id.into(),
-                public_key_b64.into(),
-                profile.hostname.clone().into(),
-                label.map(|s| s.to_string()).into(),
-                lan_ip.into(),
-                tailscale_ip.into(),
-                profile.logged_in_user.clone().into(),
-                profile.uptime_secs.into(),
-                profile.pending_reboot.into(),
-                ssh_running.into(),
-                profile.agent_version.clone().into(),
-                now.to_rfc3339().into(),
-                now.to_rfc3339().into(),
-                profile.os.unwrap_or_default().as_str().into(),
-            ],
-        )?;
-        if changed == 0 {
-            return Ok(None);
-        }
-
-        guard.execute(
-            "INSERT INTO profiles (machine_id, profile_json, recorded_at) VALUES (?1, ?2, ?3)",
-            &[machine_id.into(), profile_json.into(), now.to_rfc3339().into()],
-        )?;
-        Ok(Some(now))
+        write_enrolled_machine(&guard, machine_id, public_key_b64, label, profile)
     }
 
     pub fn get_machine_pubkey(&self, machine_id: &str) -> Result<Option<String>> {
@@ -1115,6 +1098,67 @@ impl Database {
     }
 }
 
+/// `None`, and no change, if the machine is already enrolled with a different key. The enrollment token
+/// is no secret on the network, so it must not be enough to take a machine's place.
+fn write_enrolled_machine(
+    conn: &SqliteConn,
+    machine_id: &str,
+    public_key_b64: &str,
+    label: Option<&str>,
+    profile: &MachineProfile,
+) -> Result<Option<DateTime<Utc>>> {
+    let now = Utc::now();
+    let (lan_ip, tailscale_ip) = extract_ips(profile);
+    let ssh_running = profile.ssh_status.as_ref().map(|s| s.running);
+    let profile_json = serde_json::to_string(profile)?;
+
+    let changed = conn.execute(
+        "INSERT INTO machines (
+            machine_id, public_key_b64, hostname, label, lan_ip, tailscale_ip,
+            logged_in_user, uptime_secs, pending_reboot, ssh_running, agent_version,
+            enrolled_at, last_seen_at, os_type
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+         ON CONFLICT(machine_id) DO UPDATE SET
+            hostname = excluded.hostname,
+            label = COALESCE(excluded.label, machines.label),
+            lan_ip = COALESCE(excluded.lan_ip, machines.lan_ip),
+            tailscale_ip = COALESCE(excluded.tailscale_ip, machines.tailscale_ip),
+            logged_in_user = excluded.logged_in_user,
+            uptime_secs = excluded.uptime_secs,
+            pending_reboot = excluded.pending_reboot,
+            ssh_running = COALESCE(excluded.ssh_running, machines.ssh_running),
+            agent_version = excluded.agent_version,
+            last_seen_at = excluded.last_seen_at,
+            os_type = excluded.os_type
+         WHERE machines.public_key_b64 = excluded.public_key_b64",
+        &[
+            machine_id.into(),
+            public_key_b64.into(),
+            profile.hostname.clone().into(),
+            label.map(|s| s.to_string()).into(),
+            lan_ip.into(),
+            tailscale_ip.into(),
+            profile.logged_in_user.clone().into(),
+            profile.uptime_secs.into(),
+            profile.pending_reboot.into(),
+            ssh_running.into(),
+            profile.agent_version.clone().into(),
+            now.to_rfc3339().into(),
+            now.to_rfc3339().into(),
+            profile.os.unwrap_or_default().as_str().into(),
+        ],
+    )?;
+    if changed == 0 {
+        return Ok(None);
+    }
+
+    conn.execute(
+        "INSERT INTO profiles (machine_id, profile_json, recorded_at) VALUES (?1, ?2, ?3)",
+        &[machine_id.into(), profile_json.into(), now.to_rfc3339().into()],
+    )?;
+    Ok(Some(now))
+}
+
 pub fn populate_hardware_summary(summary: &mut MachineSummary, profile: &MachineProfile) {
     summary.os_summary = Some(match &profile.os_build {
         Some(b) if !b.is_empty() => format!("{} {} ({b})", profile.os_name, profile.os_version),
@@ -1178,7 +1222,7 @@ fn row_to_machine(r: &SqlRow) -> Result<MachineRow> {
     })
 }
 
-fn parse_dt(s: &str) -> Result<DateTime<Utc>> {
+pub(crate) fn parse_dt(s: &str) -> Result<DateTime<Utc>> {
     let dt = DateTime::parse_from_rfc3339(s)
         .map_err(|e| anyhow::anyhow!("invalid RFC3339 timestamp '{s}': {e}"))?;
     Ok(dt.with_timezone(&Utc))

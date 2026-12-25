@@ -9,7 +9,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use futures_util::{SinkExt, StreamExt};
 use homestead_common::PROTOCOL_VERSION;
 use homestead_common::auth::{
-    generate_ed25519_keypair, sha256_hex, sign_challenge, verifying_key_to_b64,
+    approval_code, generate_ed25519_keypair, sha256_hex, sign_challenge, verifying_key_to_b64,
 };
 use homestead_common::os::OsType;
 use homestead_common::protocol::{
@@ -17,7 +17,7 @@ use homestead_common::protocol::{
     DeleteMachineResponse, DiskInfo, EnrollRequest, ExecRequest, FileTransferResponse,
     FleetJobResponse, HeartbeatPayload, IdentifyRequest, InstalledApp, JobKind, JobRunRecord,
     JobStreamEvent, LabelUpdateRequest, MachineDetail, MachineProfile, MachineSummary,
-    MonitorInfo, NetworkAdapterInfo, OutputStream, PowerAction, PowerRequest, ProfileHistoryEntry,
+    MonitorInfo, NetworkAdapterInfo, OutputStream, PendingMachine, PowerAction, PowerRequest, ProfileHistoryEntry,
     RebootPolicy, RebootRequest, RenameRequest, RenameResponse, ServerInfoResponse, ServerMessage,
     SyncSshKeysRequest, TokenRotateResponse, WakeRequest, WakeResponse, WindowsUpdateAction,
     WindowsUpdateRequest, WingetAction, WingetRequest,
@@ -144,6 +144,36 @@ fn pinned_client(sha: &str) -> reqwest::Client {
         .unwrap()
 }
 
+async fn pending(srv: &TestServer) -> Vec<PendingMachine> {
+    pinned_client(&srv.tls_sha256)
+        .get(format!("{}/api/admin/pending", srv.https_base))
+        .bearer_auth(&srv.admin_token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+/// Approve, or with `DELETE` reject, a waiting machine. Returns the HTTP status.
+async fn decide(srv: &TestServer, method: &str, path: &str) -> u16 {
+    pinned_client(&srv.tls_sha256)
+        .request(method.parse().unwrap(), format!("{}/api/admin/pending{path}", srv.https_base))
+        .bearer_auth(&srv.admin_token)
+        .send()
+        .await
+        .unwrap()
+        .status()
+        .as_u16()
+}
+
+async fn approve_all(srv: &TestServer) {
+    for machine in pending(srv).await {
+        assert_eq!(decide(srv, "POST", &format!("/{}/approve", machine.code)).await, 200);
+    }
+}
+
 #[tokio::test]
 async fn tls_pinning_rejects_wrong_fingerprint() {
     let srv = spawn_test_server().await;
@@ -263,6 +293,7 @@ async fn enroll_ws_auth_heartbeat_exec_and_bundle_e2e() {
         .await
         .unwrap();
     assert!(ok_enroll.status().is_success());
+    approve_all(&srv).await;
 
     // 3. Verify WS auth rejects forged signature
     let tls_cfg = Arc::new(build_client_tls_config(Some(&srv.tls_sha256)).unwrap());
@@ -659,6 +690,7 @@ async fn phase2_deep_profile_rename_fleet_ssh_config_actions_and_dashboard_e2e()
             .unwrap();
         assert!(r.status().is_success());
     }
+    approve_all(&srv).await;
 
     // Check auto-generated ssh_config on disk and via API
     let ssh_cfg_disk = std::fs::read_to_string(srv.data_dir.join("ssh_config")).unwrap();
@@ -1199,6 +1231,7 @@ async fn phase3_async_sse_updates_winget_file_transfer_wol_power_delete_and_shel
             .unwrap();
         assert!(r.status().is_success());
     }
+    approve_all(&srv).await;
 
     // Verify physical LAN MAC populated on MachineSummary
     let list: Vec<MachineSummary> = http
@@ -1913,6 +1946,7 @@ async fn phase3_discord_webhook_alerts_and_cooldown_e2e() {
         .await
         .unwrap();
     assert!(r.status().is_success());
+    approve_all(&srv).await;
 
     let (ws, _) = connect_async_tls_with_config(
         format!("{}/api/ws", srv.ws_base),
@@ -2069,6 +2103,7 @@ async fn heartbeat_timeout_marks_sleeping_agent_offline_and_unblocks_sse_job() {
         .await
         .unwrap();
     assert!(enroll.status().is_success());
+    approve_all(&srv).await;
 
     // Authenticate agent WS, then keep socket open silently (simulating a PC going to sleep)
     let tls_cfg = Arc::new(build_client_tls_config(Some(&srv.tls_sha256)).unwrap());
@@ -2245,6 +2280,7 @@ async fn connect_recording_agent(
         .await
         .unwrap();
     assert!(enrolled.status().is_success());
+    approve_all(srv).await;
 
     let tls_cfg = Arc::new(build_client_tls_config(Some(&srv.tls_sha256)).unwrap());
     let (ws, _) = connect_async_tls_with_config(
@@ -2594,56 +2630,183 @@ async fn linux_machine_gets_only_reports_and_os_updates_unless_remote_commands_a
     );
 }
 
-/// The installer page gives the enrollment token to any device on the network.
+/// Ask to join, as any device on the network can: the installer page gives it the enrollment token.
+async fn ask_to_join(srv: &TestServer, machine_id: &str, key: &str, hostname: &str) -> (u16, String) {
+    let profile = MachineProfile {
+        hostname: hostname.into(),
+        network_adapters: vec![NetworkAdapterInfo {
+            name: "Ethernet".into(),
+            mac_address: "AA:BB:CC:DD:EE:02".into(),
+            ipv4_addrs: vec!["192.168.1.202".into()],
+            ipv6_addrs: vec![],
+        }],
+        ..Default::default()
+    };
+    let resp = pinned_client(&srv.tls_sha256)
+        .post(format!("{}/api/enroll", srv.https_base))
+        .json(&json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "enrollment_token": srv.enroll_token,
+            "machine_id": machine_id,
+            "public_key_b64": key,
+            "profile": profile,
+        }))
+        .send()
+        .await
+        .unwrap();
+    (resp.status().as_u16(), resp.text().await.unwrap())
+}
+
+fn new_key() -> String {
+    verifying_key_to_b64(&generate_ed25519_keypair().1)
+}
+
+async fn admin_get(srv: &TestServer, path: &str) -> (u16, String) {
+    let resp = pinned_client(&srv.tls_sha256)
+        .get(format!("{}{path}", srv.https_base))
+        .bearer_auth(&srv.admin_token)
+        .send()
+        .await
+        .unwrap();
+    (resp.status().as_u16(), resp.text().await.unwrap())
+}
+
+/// The server's first answer to an agent that says hello.
+async fn hello(srv: &TestServer, machine_id: &str) -> String {
+    let tls_cfg = Arc::new(build_client_tls_config(Some(&srv.tls_sha256)).unwrap());
+    let url = format!("{}/api/ws", srv.ws_base);
+    let (mut ws, _) = connect_async_tls_with_config(url, None, false, Some(Connector::Rustls(tls_cfg)))
+        .await
+        .unwrap();
+    let hello = json!({
+        "type": "agent_hello",
+        "protocol_version": PROTOCOL_VERSION,
+        "machine_id": machine_id,
+        "agent_version": "0.2.0",
+        "hostname": "ANY-PC",
+    });
+    ws.send(Message::Text(hello.to_string().into())).await.unwrap();
+    ws.next().await.unwrap().unwrap().into_text().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn a_new_machine_is_out_of_reach_until_the_owner_approves_it() {
+    let srv = spawn_test_server().await;
+    let seen = connect_recording_agent(&srv, "OLD-PC", None, false).await;
+    let key = new_key();
+    let (status, body) = ask_to_join(&srv, "new", &key, "NEW-PC").await;
+    assert!(status == 200 && body.contains("\"pending\":true"), "{body}");
+
+    // It cannot connect, and nothing the owner sends to all PCs or to its name goes to it.
+    let refused = hello(&srv, "new").await;
+    assert!(refused.contains("auth_error") && refused.contains("not approved"), "{refused}");
+    for path in ["/api/admin/machines", "/api/admin/ssh-config", "/api/admin/health"] {
+        let (status, body) = admin_get(&srv, path).await;
+        assert!(status == 200 && !body.to_lowercase().contains("new-pc"), "{path}: {body}");
+    }
+    assert_eq!(admin_get(&srv, "/api/admin/machines/NEW-PC").await.0, 404);
+    let all: FleetJobResponse = pinned_client(&srv.tls_sha256)
+        .post(format!("{}/api/admin/fleet/exec?when_online=true", srv.https_base))
+        .bearer_auth(&srv.admin_token)
+        .json(&json!({ "script": "secret", "timeout_secs": 5 }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!((all.total_targets, all.succeeded), (1, 1));
+    assert_eq!(seen.lock().unwrap().len(), 1);
+
+    // Only the owner can see or decide it, by the code that the PC shows too.
+    let http = pinned_client(&srv.tls_sha256);
+    let code = approval_code(&key).unwrap();
+    for (method, path) in [("GET", ""), ("DELETE", ""), ("DELETE", "/x"), ("POST", "/x/approve")] {
+        let path = path.replace('x', &code);
+        let url = format!("{}/api/admin/pending{path}", srv.https_base);
+        let resp = http.request(method.parse().unwrap(), url).bearer_auth(&srv.enroll_token).send().await.unwrap();
+        assert_eq!(resp.status(), 401, "{method} {path}");
+    }
+    let waiting = pending(&srv).await;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!((waiting[0].code.as_str(), waiting[0].hostname.as_str()), (code.as_str(), "NEW-PC"));
+    assert_eq!(waiting[0].address, "127.0.0.1");
+    assert_eq!(decide(&srv, "POST", "/0000-0000/approve").await, 404);
+
+    // Typed by hand.
+    let typed = code.to_lowercase().replace('-', "");
+    assert_eq!(decide(&srv, "POST", &format!("/{typed}/approve")).await, 200);
+    assert!(pending(&srv).await.is_empty());
+    assert!(hello(&srv, "new").await.contains("auth_challenge"));
+    assert!(admin_get(&srv, "/api/admin/ssh-config").await.1.contains("new-pc"));
+
+    // Running the installer again needs no approval, but coming back after being removed does.
+    let (_, body) = ask_to_join(&srv, "new", &key, "NEW-PC").await;
+    assert!(body.contains("\"pending\":false"), "{body}");
+    let url = format!("{}/api/admin/machines/new", srv.https_base);
+    assert_eq!(http.delete(url).bearer_auth(&srv.admin_token).send().await.unwrap().status(), 200);
+    assert!(ask_to_join(&srv, "new", &key, "NEW-PC").await.1.contains("\"pending\":true"));
+    assert!(hello(&srv, "new").await.contains("not approved"));
+
+    assert_eq!(decide(&srv, "DELETE", &format!("/{code}")).await, 200);
+    assert!(pending(&srv).await.is_empty());
+    assert_eq!(admin_get(&srv, "/api/admin/machines/new").await.0, 404);
+}
+
 #[tokio::test]
 async fn a_device_with_the_enrollment_token_cannot_replace_or_pose_as_a_pc() {
     let srv = spawn_test_server().await;
-    let http = pinned_client(&srv.tls_sha256);
-    let new_key = || verifying_key_to_b64(&generate_ed25519_keypair().1);
-    let enroll = async |machine_id: &str, key: &str, hostname: &str| {
-        http.post(format!("{}/api/enroll", srv.https_base))
-            .json(&json!({
-                "protocol_version": PROTOCOL_VERSION,
-                "enrollment_token": srv.enroll_token,
-                "machine_id": machine_id,
-                "public_key_b64": key,
-                "profile": MachineProfile { hostname: hostname.into(), ..Default::default() },
-            }))
-            .send()
-            .await
-            .unwrap()
-            .status()
-            .as_u16()
-    };
-    let find = async |target: &str| {
-        let resp = http
-            .get(format!("{}/api/admin/machines/{target}", srv.https_base))
-            .bearer_auth(&srv.admin_token)
-            .send()
-            .await
-            .unwrap();
-        (resp.status().as_u16(), resp.text().await.unwrap())
+    let join = async |machine_id: &str, key: &str, hostname: &str| ask_to_join(&srv, machine_id, key, hostname).await.0;
+    let find = async |target: &str| admin_get(&srv, &format!("/api/admin/machines/{target}")).await;
+    let approve = async |key: &str| {
+        decide(&srv, "POST", &format!("/{}/approve", approval_code(key).unwrap())).await
     };
 
-    let real_key = new_key();
-    assert_eq!(enroll("real", &real_key, "STUDY-PC").await, 200);
-    assert_eq!(enroll("real", &new_key(), "STUDY-PC").await, 409);
+    // A fake that asks first with a PC's ID neither blocks the real PC nor stays behind.
+    let (real_key, fake_key) = (new_key(), new_key());
+    assert_eq!(join("real", &fake_key, "STUDY-PC").await, 200);
+    assert_eq!(join("real", &real_key, "STUDY-PC").await, 200);
+    assert_eq!(pending(&srv).await.len(), 2);
+    assert_eq!(approve(&real_key).await, 200);
+    assert!(pending(&srv).await.is_empty());
+    assert_eq!(join("real", &fake_key, "STUDY-PC").await, 409);
     let (_, detail) = find("STUDY-PC").await;
     assert!(detail.contains(&real_key));
-    // The same PC may run the installer again.
-    assert_eq!(enroll("real", &real_key, "STUDY-PC").await, 200);
 
-    // Once two machines have a name, it reaches neither. An ID always works, even when a fake uses it as its name.
-    assert_eq!(enroll("fake", &new_key(), "study-pc").await, 200);
+    // Even if the owner approves them: once two machines have a name, it reaches neither. An ID always works,
+    // even when a fake uses it as its name.
+    assert_eq!(join("fake", &new_key(), "study-pc").await, 200);
+    assert_eq!(join("fake2", &new_key(), "real").await, 200);
+    assert_eq!(find("STUDY-PC").await.0, 200);
+    approve_all(&srv).await;
     let (status, error) = find("STUDY-PC").await;
     assert_eq!(status, 409, "{error}");
-    assert_eq!(enroll("fake2", &new_key(), "real").await, 200);
     let (status, detail) = find("real").await;
     assert!(status == 200 && detail.contains(&real_key), "{detail}");
 
-    assert_eq!(enroll("bad\nid", &new_key(), "X-PC").await, 400);
-    assert_eq!(enroll("esc", &new_key(), "E\u{1b}]0;x\u{7}SC").await, 200);
-    assert!(find("esc").await.1.contains("\"hostname\":\"E ]0;x SC\""));
+    assert_eq!(join("bad\nid", &new_key(), "X-PC").await, 400);
+    assert_eq!(join("esc", &new_key(), "E\u{1b}]0;x\u{7}SC").await, 200);
+    assert_eq!(pending(&srv).await[0].hostname, "E ]0;x SC");
+}
+
+#[tokio::test]
+async fn one_device_cannot_fill_the_waiting_list_without_end() {
+    let srv = spawn_test_server().await;
+    let first = new_key();
+    assert_eq!(ask_to_join(&srv, "m-0", &first, "PC-0").await.0, 200);
+    for i in 1..50 {
+        assert_eq!(ask_to_join(&srv, &format!("m-{i}"), &new_key(), "FLOOD-PC").await.0, 200);
+    }
+    let (status, error) = ask_to_join(&srv, "m-50", &new_key(), "FLOOD-PC").await;
+    assert!(status == 429 && error.contains("waiting for approval"), "{error}");
+    // One that already waits may ask again, and keeps its place.
+    assert_eq!(ask_to_join(&srv, "m-0", &first, "PC-ZERO").await.0, 200);
+    let waiting = pending(&srv).await;
+    assert_eq!((waiting.len(), waiting[0].hostname.as_str()), (50, "PC-ZERO"));
+
+    assert_eq!(decide(&srv, "DELETE", "").await, 200);
+    assert!(pending(&srv).await.is_empty());
+    assert_eq!(ask_to_join(&srv, "m-50", &new_key(), "LATE-PC").await.0, 200);
 }
 
 /// Otherwise any device could fill the server's memory.
