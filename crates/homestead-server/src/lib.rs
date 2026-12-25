@@ -4,6 +4,7 @@ pub mod db;
 pub mod health;
 pub mod http;
 pub mod mail;
+pub mod pending;
 pub mod queue;
 pub mod sqlite;
 pub mod ssh_config;
@@ -18,6 +19,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use axum::Router;
+use axum::extract::ConnectInfo;
 use homestead_common::os::Feature;
 use homestead_common::protocol::{JobKind, ServerMessage};
 use hyper_util::rt::{TokioExecutor, TokioIo};
@@ -62,7 +64,8 @@ pub async fn serve_tls(
             };
 
             let io = TokioIo::new(tls_stream);
-            let hyper_service = hyper::service::service_fn(move |request: hyper::Request<hyper::body::Incoming>| {
+            let hyper_service = hyper::service::service_fn(move |mut request: hyper::Request<hyper::body::Incoming>| {
+                request.extensions_mut().insert(ConnectInfo(peer_addr));
                 let mut svc = tower_service.clone();
                 async move { svc.call(request).await }
             });

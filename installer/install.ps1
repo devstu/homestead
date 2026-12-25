@@ -223,7 +223,7 @@ if ($EnableSsh -and (-not $NoSsh)) {
 } else {
     Write-Host "[3/4] Registering machine and installing Windows Service (SSH will be enabled remotely later)..." -ForegroundColor Cyan
 }
-& $AgentDest @InstallArgs
+& $AgentDest @InstallArgs | Tee-Object -Variable InstallOutput | Out-Host
 if ($LASTEXITCODE -ne 0) {
     Write-Host ""
     Write-Host "FAILED: homestead-agent install exited with code $LASTEXITCODE" -ForegroundColor Red
@@ -238,7 +238,15 @@ Write-Host "[4/4] Verifying agent status..." -ForegroundColor Cyan
 & $AgentDest status --data-dir $InstallDir
 
 Write-Host ""
-Write-Host "==================================================" -ForegroundColor Green
-Write-Host "  REGISTERED - safe to move to the next PC        " -ForegroundColor Green
-Write-Host "==================================================" -ForegroundColor Green
+$Code = "$InstallOutput" -replace '(?s)^.*Approval code: (\S+).*$', '$1'
+if ($Code -ne "$InstallOutput") {
+    Write-Host "==================================================" -ForegroundColor Yellow
+    Write-Host "  INSTALLED - now approve this PC in the dashboard" -ForegroundColor Yellow
+    Write-Host "  Its code there must be: $Code" -ForegroundColor Yellow
+    Write-Host "==================================================" -ForegroundColor Yellow
+} else {
+    Write-Host "==================================================" -ForegroundColor Green
+    Write-Host "  REGISTERED - safe to move to the next PC        " -ForegroundColor Green
+    Write-Host "==================================================" -ForegroundColor Green
+}
 Write-Host ""

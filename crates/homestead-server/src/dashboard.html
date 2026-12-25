@@ -673,6 +673,22 @@
       </div>
     </div>
 
+    <div class="panel hidden" id="approvalPanel" style="border-color:var(--amber)">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">Waiting for Your Approval</div>
+          <div class="muted" style="font-size:12px;margin-top:3px">Approve a PC only if its installer showed the same code. Any device on your network can ask to join, and can use any name.</div>
+        </div>
+        <button class="sm" id="btnRejectAll">Reject All</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Code</th><th>Hostname</th><th>Room / Label</th><th>OS</th><th>Address</th><th>Asked</th><th></th></tr></thead>
+          <tbody id="approvalTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="panel">
       <div class="panel-header">
         <div class="panel-title">Household Fleet</div>
@@ -2008,14 +2024,16 @@
       return;
     }
     try {
-      const [info, machines] = await Promise.all([
+      const [info, machines, waiting] = await Promise.all([
         api('/api/admin/info'),
         api('/api/admin/machines'),
+        api('/api/admin/pending'),
         loadHealth(),
       ]);
       state.info = info;
       state.machines = machines;
       renderHeader();
+      renderApprovals(waiting);
       renderFleet();
       if (state.tab === 'actions') {
         loadEnrollmentPanel();
@@ -2047,6 +2065,23 @@
     $('infoPollSecs').textContent = info.profile_poll_secs > 0
       ? `Every ${info.profile_poll_secs}s`
       : 'Disabled';
+  }
+
+  function renderApprovals(waiting) {
+    $('approvalPanel').classList.toggle('hidden', waiting.length === 0);
+    $('btnRejectAll').classList.toggle('hidden', waiting.length < 2);
+    $('approvalTbody').innerHTML = waiting.map(p => `<tr>
+      <td><code style="font-size:15px;font-weight:700">${esc(p.code)}</code></td>
+      <td>${esc(p.hostname)}</td>
+      <td>${esc(p.label || '-')}</td>
+      <td>${esc(p.os_name || osName(p.os))}</td>
+      <td>${esc(p.address)}</td>
+      <td>${esc(new Date(p.requested_at).toLocaleString())}</td>
+      <td style="white-space:nowrap;text-align:right">
+        <button class="sm primary" data-approve="${esc(p.code)}">Approve</button>
+        <button class="sm" data-reject="${esc(p.code)}">Reject</button>
+      </td>
+    </tr>`).join('');
   }
 
   function renderFleetScope() {
@@ -2114,7 +2149,7 @@
     const tbody = $('fleetTbody');
     if (filtered.length === 0) {
       tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:30px">
-        ${ms.length === 0 ? 'No machines enrolled yet. Open "Fleet Actions &amp; Enrollment" to grab the Discord installer.' : 'No machines match filter.'}
+        ${ms.length === 0 ? 'No PCs yet. Open "Fleet Actions &amp; Enrollment" for the installer. A new PC appears here for your approval.' : 'No machines match filter.'}
       </td></tr>`;
       return;
     }
@@ -3137,6 +3172,26 @@
     refreshAll(true);
   });
 
+  $('approvalTbody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-approve], [data-reject]');
+    if (!btn) return;
+    const { approve, reject } = btn.dataset;
+    btn.disabled = true;
+    try {
+      const path = `/api/admin/pending/${encodeURIComponent(approve || reject)}`;
+      const pc = approve ? await api(`${path}/approve`, { method: 'POST' }) : await api(path, { method: 'DELETE' });
+      toast(approve ? `Approved ${pc.hostname}. It connects within a minute.` : `Rejected ${pc.hostname}. To ask again, it must run the installer again.`);
+    } catch (err) { toast(err.message, 'err'); }
+    refreshAll(true);
+  });
+  $('btnRejectAll').addEventListener('click', async () => {
+    if (!confirm('Reject every PC that is waiting? To ask again, a PC must run the installer again.')) return;
+    try {
+      const count = await api('/api/admin/pending', { method: 'DELETE' });
+      toast(`Rejected ${count} PCs`);
+    } catch (err) { toast(err.message, 'err'); }
+    refreshAll(true);
+  });
   $('btnHealthAll').addEventListener('click', async () => {
     try {
       const starts = await api('/api/admin/fleet/health', { method: 'POST', json: {} });

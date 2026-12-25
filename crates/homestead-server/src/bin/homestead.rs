@@ -28,6 +28,8 @@ use tokio_tungstenite::{Connector, connect_async_tls_with_config};
 
 #[path = "../cli_health.rs"]
 mod cli_health;
+#[path = "../cli_pending.rs"]
+mod cli_pending;
 #[path = "../cli_queue.rs"]
 mod cli_queue;
 
@@ -361,6 +363,22 @@ enum Command {
         /// Job ID (UUID), from `homestead queue`
         job_id: String,
     },
+    /// Show machines that asked to join and wait for your approval
+    Pending,
+    /// Let a waiting machine join, after checking that its code matches the one its installer showed
+    Approve {
+        /// Code from `homestead pending`
+        code: String,
+    },
+    /// Refuse a waiting machine. To ask again, it must run the installer again
+    Reject {
+        /// Code from `homestead pending` (omit when using --all)
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        code: Option<String>,
+        /// Refuse every waiting machine
+        #[arg(long)]
+        all: bool,
+    },
     /// Manage household enrollment tokens
     Token {
         #[command(subcommand)]
@@ -506,6 +524,23 @@ impl ClientCtx {
         Ok(resp.text().await?)
     }
 
+    async fn delete_json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T> {
+        let url = format!("{}{path}", self.server_url);
+        let resp = self
+            .http
+            .delete(&url)
+            .header("Authorization", self.auth_header())
+            .send()
+            .await
+            .with_context(|| format!("DELETE {url} failed"))?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            bail!("HTTP {status}: {text}");
+        }
+        Ok(resp.json().await?)
+    }
+
     async fn post_json<B: serde::Serialize, T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -642,6 +677,7 @@ async fn run() -> Result<()> {
         }
         Command::List => {
             let machines: Vec<MachineSummary> = ctx.get_json("/api/admin/machines").await?;
+            cli_pending::print_hint(&ctx).await;
             if machines.is_empty() {
                 println!("No machines enrolled yet.");
                 return Ok(());
@@ -1234,20 +1270,8 @@ async fn run() -> Result<()> {
                 }
             }
             let enc = encode_path_segment(&target);
-            let url = format!("{}/api/admin/machines/{enc}", ctx.server_url);
-            let resp = ctx
-                .http
-                .delete(&url)
-                .header("Authorization", ctx.auth_header())
-                .send()
-                .await
-                .with_context(|| format!("DELETE {url} failed"))?;
-            if !resp.status().is_success() {
-                let status = resp.status();
-                let text = resp.text().await.unwrap_or_default();
-                bail!("HTTP {status}: {text}");
-            }
-            let del: DeleteMachineResponse = resp.json().await?;
+            let del: DeleteMachineResponse =
+                ctx.delete_json(&format!("/api/admin/machines/{enc}")).await?;
             println!(
                 "Deleted machine {} (id={}, was_online={})",
                 del.hostname, del.machine_id, del.was_online
@@ -1446,6 +1470,9 @@ async fn run() -> Result<()> {
                 );
             }
         }
+        Command::Pending => cli_pending::list(&ctx).await?,
+        Command::Approve { code } => cli_pending::approve(&ctx, &code).await?,
+        Command::Reject { code, .. } => cli_pending::reject(&ctx, code.as_deref()).await?,
         Command::Queue => cli_queue::list(&ctx).await?,
         Command::Cancel { job_id } => cli_queue::cancel(&ctx, &job_id).await?,
         Command::Token { action } => match action {

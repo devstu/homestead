@@ -51,10 +51,18 @@ try {
     if (-not $LASTEXITCODE -or (Test-Path "$folder\homestead-agent.exe")) { throw "installed next to another account's file" }
     Remove-Item $folder -Recurse -Force
 
-    & $install
+    $output = (& $install) -join "`n"
+    Write-Host $output
     if ($LASTEXITCODE) { throw "the installer failed with exit code $LASTEXITCODE" }
 
     $pc = $env:COMPUTERNAME
+    # The agent has started, but the server must not let it in before the owner approves it.
+    if ($output -notmatch "Its code there must be: (\S+)") { throw "the installer did not show an approval code" }
+    $code = $Matches[1]
+    Start-Sleep 5
+    if (((& $cli exec $pc hostname 2>&1) -join " ") -notmatch "404") { throw "a command could reach $pc before it was approved" }
+    & $cli approve $code
+    if ($LASTEXITCODE) { throw "could not approve code $code" }
     Wait-For "a command to run on $pc" {
         $script:reply = (& $cli exec $pc '"ran as $(whoami) on $env:COMPUTERNAME"' 2>&1) -join "`n"
         $script:reply -match "ran as nt authority\\system on $pc"

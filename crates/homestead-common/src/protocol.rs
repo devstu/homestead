@@ -117,6 +117,24 @@ pub struct EnrollResponse {
     pub enrolled_at: DateTime<Utc>,
     pub server_version: String,
     pub message: String,
+    /// The owner must approve this machine before it can connect.
+    #[serde(default)]
+    pub pending: bool,
+}
+
+/// A machine that asked to join and waits for the owner's approval. All of it except `code` and `address`
+/// is what the machine says about itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PendingMachine {
+    /// Identifies the request. See `auth::approval_code`.
+    pub code: String,
+    pub machine_id: String,
+    pub hostname: String,
+    pub label: Option<String>,
+    pub os: OsType,
+    pub os_name: String,
+    pub address: String,
+    pub requested_at: DateTime<Utc>,
 }
 
 /// Heartbeat payload sent every ~30s by connected agents.

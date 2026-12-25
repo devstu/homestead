@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "homestead-agent"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1173,7 +1173,7 @@ dependencies = [
 
 [[package]]
 name = "homestead-common"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1197,7 +1197,7 @@ dependencies = [
 
 [[package]]
 name = "homestead-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",

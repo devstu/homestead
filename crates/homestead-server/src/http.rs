@@ -1,10 +1,11 @@
 use std::convert::Infallible;
 use std::io::{Cursor, Write};
+use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{DefaultBodyLimit, FromRequest, Path as AxumPath, Query, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequest, Path as AxumPath, Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
@@ -14,7 +15,7 @@ use futures_util::future::join_all;
 use futures_util::{SinkExt, StreamExt};
 use homestead_common::auth::{
     constant_time_eq, generate_nonce_b64, generate_secret_token, sha256_hex, verify_challenge,
-    verifying_key_from_b64,
+    verifying_key_from_b64, verifying_key_to_b64,
 };
 use homestead_common::config::AgentConfig;
 use homestead_common::hostname::validate_windows_hostname;
@@ -38,7 +39,8 @@ use uuid::Uuid;
 use zip::write::SimpleFileOptions;
 
 use crate::addresses::lan_host;
-use crate::db::{AmbiguousName, MachineRow, populate_hardware_summary};
+use crate::db::{AmbiguousName, Known, MachineRow, populate_hardware_summary};
+use crate::pending;
 use crate::queue;
 use crate::state::{AppState, JobOutcome, TransferDirection, TransferTicket};
 use crate::wol;
@@ -136,6 +138,7 @@ pub fn build_main_router(state: AppState) -> Router {
         .route("/api/admin/tokens/{id}", delete(admin_revoke_token))
         .merge(crate::health::routes())
         .merge(crate::queue::routes())
+        .merge(crate::pending::routes())
         .with_state(state)
 }
 
@@ -292,6 +295,7 @@ fn parse_agent_message(text: &str) -> serde_json::Result<AgentMessage> {
 
 async fn enroll(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(req): Json<EnrollRequest>,
 ) -> Result<Json<EnrollResponse>, (StatusCode, String)> {
     let req = clean(req).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
@@ -311,42 +315,44 @@ async fn enroll(
         ));
     }
 
-    verifying_key_from_b64(&req.public_key_b64)
+    let public_key = verifying_key_from_b64(&req.public_key_b64)
+        .map(|key| verifying_key_to_b64(&key))
         .map_err(|e| (StatusCode::BAD_REQUEST, format!("invalid public key: {e}")))?;
 
-    let enrolled_at = state
+    let known = state
         .db
-        .upsert_enrolled_machine(
-            &req.machine_id,
-            &req.public_key_b64,
-            req.label.as_deref(),
-            &req.profile,
-        )
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
-        .ok_or_else(|| {
+        .refresh_enrolled_machine(id, &public_key, req.label.as_deref(), &req.profile)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let (enrolled_at, pending) = match known {
+        Known::Approved(at) => (at, false),
+        Known::New => (pending::ask(&state, &req, &public_key, peer.ip())?, true),
+        Known::OtherKey => {
             warn!(machine_id = %req.machine_id, "enrollment rejected: already enrolled with another key");
-            (
+            return Err((
                 StatusCode::CONFLICT,
                 "this machine is already enrolled with a different key. If you reinstalled the agent, remove the machine in the dashboard, then run the installer again".into(),
-            )
-        })?;
+            ));
+        }
+    };
 
-    info!(
-        machine_id = %req.machine_id,
-        hostname = %req.profile.hostname,
-        label = ?req.label,
-        "enrolled machine"
-    );
-
-    if let Err(e) = state.regenerate_ssh_config() {
-        warn!(error = %e, "failed to regenerate ssh_config after enrollment");
+    if !pending {
+        info!(
+            machine_id = %req.machine_id,
+            hostname = %req.profile.hostname,
+            label = ?req.label,
+            "enrolled machine again"
+        );
+        if let Err(e) = state.regenerate_ssh_config() {
+            warn!(error = %e, "failed to regenerate ssh_config after enrollment");
+        }
     }
 
     Ok(Json(EnrollResponse {
         machine_id: req.machine_id,
         enrolled_at,
         server_version: env!("CARGO_PKG_VERSION").to_string(),
-        message: "enrolled".to_string(),
+        message: if pending { "waiting for approval" } else { "enrolled" }.to_string(),
+        pending,
     }))
 }
 
@@ -410,11 +416,12 @@ async fn handle_agent_socket(socket: WebSocket, state: AppState) {
     let pubkey_b64 = match state.db.get_machine_pubkey(&machine_id) {
         Ok(Some(pk)) => pk,
         Ok(None) => {
-            warn!(machine_id = %machine_id, "WS auth rejected: unknown machine_id");
+            // Waiting machines try every 30 seconds, so this is no warning.
+            debug!(machine_id = %machine_id, "WS auth rejected: machine is not approved");
             let _ = send_ws_json(
                 &mut ws_tx,
                 &ServerMessage::AuthError {
-                    reason: "unknown machine_id; enroll first".into(),
+                    reason: "not approved in Homestead yet, or removed from it".into(),
                 },
             )
             .await;

@@ -11,6 +11,7 @@ use homestead_agent::state::{
     AgentPaths, DEFAULT_DATA_DIR, load_config, load_or_create_identity, save_config,
 };
 use homestead_common::DEFAULT_HEARTBEAT_SECS;
+use homestead_common::auth::approval_code;
 use homestead_common::config::AgentConfig;
 use homestead_common::tls::install_crypto_provider;
 use tokio::sync::watch;
@@ -219,10 +220,19 @@ fn main() -> Result<()> {
             cfg.enrolled = true;
             cfg.enrollment_token = None;
             save_config(&paths, &cfg)?;
-            println!(
-                "Enrolled machine {} (hostname={}) with server v{}",
-                enroll_resp.machine_id, initial_profile.hostname, enroll_resp.server_version
-            );
+            if enroll_resp.pending {
+                println!(
+                    "{} asked to join. It connects once you approve it in the Homestead dashboard.",
+                    initial_profile.hostname
+                );
+                // The installers look for this line.
+                println!("Approval code: {}", approval_code(&identity.public_key_b64)?);
+            } else {
+                println!(
+                    "Enrolled machine {} (hostname={}) with server v{}",
+                    enroll_resp.machine_id, initial_profile.hostname, enroll_resp.server_version
+                );
+            }
 
             if !no_service {
                 let exe_path = std::env::current_exe()
@@ -230,7 +240,9 @@ fn main() -> Result<()> {
                 service::platform::install_and_start_service(&exe_path, &data_dir)?;
                 println!("Installed and started service '{}'", service::SERVICE_NAME);
                 #[cfg(target_os = "linux")]
-                if homestead_agent::linux::wait_until_connected(std::time::Duration::from_secs(30)) {
+                if enroll_resp.pending {
+                    // It cannot connect yet.
+                } else if homestead_agent::linux::wait_until_connected(std::time::Duration::from_secs(30)) {
                     println!("Connected to the server.");
                 } else {
                     bail!("the service started but did not reach the server in 30 seconds; see `journalctl -u homestead-agent`");
@@ -286,6 +298,11 @@ fn main() -> Result<()> {
             if paths.machine_id_path.exists() {
                 let mid = fs::read_to_string(&paths.machine_id_path).unwrap_or_default();
                 println!("  Machine ID:      {}", mid.trim());
+            }
+            if paths.key_path.exists() {
+                let code = load_or_create_identity(&paths)
+                    .and_then(|identity| approval_code(&identity.public_key_b64));
+                println!("  Approval code:   {}", code.unwrap_or_else(|e| format!("unknown ({e})")));
             }
             if paths.config_path.exists() {
                 match load_config(&paths) {

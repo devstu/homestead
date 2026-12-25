@@ -8,7 +8,7 @@ You need Unraid on an Intel or AMD processor, and administrator access to each P
 
 - **It has full control of your PCs.** Anyone with the admin token can run anything on them as administrator. Keep the token private, and tell the people who use those PCs.
 - **Keep it at home.** Never forward its ports on your router. The installer page has no password and gives out the code that lets a PC join. To use the dashboard while away, use Tailscale or another VPN.
-- **Any device on your network can join as a PC.** It gets no control over your real PCs, but it receives whatever you send to all PCs, so do not put passwords in those commands. Remove any PC you do not recognize. Set up PCs only on a network you trust, because the installer page is not encrypted.
+- **Approve only PCs you set up yourself.** Any device on your network can ask to join and can use any name. It gets nothing until you approve it, so compare its approval code with the one on that PC's screen first. Set up PCs only on a network you trust, because the installer page is not encrypted.
 - **The agent is not signed.** Windows may warn you about it. On Windows 11, a feature called Smart App Control blocks it completely until you turn it off, and some versions of Windows cannot turn it back on without a reset. The installer checks for this and stops before changing anything.
 
 ## 1. Give Unraid a fixed IP address
@@ -45,18 +45,21 @@ cat /mnt/user/appdata/homestead/admin.token
 
 ## 5. Add your PCs
 
-On each PC, open `http://YOUR-UNRAID-IP:8744` and follow the page. It takes about a minute. Start with one PC and check that it appears in the dashboard before you do the rest.
+1. On the PC, open `http://YOUR-UNRAID-IP:8744` and follow the page. It takes about a minute, and ends by showing an approval code such as `K7QF-2MXB`.
+2. In the dashboard, find the same code under **Waiting for Your Approval** and click **Approve**. If the codes differ, click **Reject**.
+
+The PC connects within a minute. Do one PC first and check that it shows as online before you do the rest.
 
 Waking a sleeping PC over the network works only if Wake-on-LAN is turned on in that PC's BIOS and network card settings.
 
-If you delete the agent's folder or reinstall it from scratch, the installer may say the PC is already enrolled with a different key. Remove that PC in the dashboard, then run the installer again.
+If you delete the agent's folder or reinstall it from scratch, the installer may say the PC is already enrolled with a different key. Remove that PC in the dashboard, then run the installer again and approve it again.
 
 ## Updating
 
 1. **Server:** on the **Docker** tab, click **Check for Updates**, then update homestead.
 2. **PCs:** in the dashboard, open **Fleet Actions & Enrollment** and click **Self-Update All**. PCs that are off are not updated, so repeat it when they are on.
 
-Do the server first. The new agent comes with it.
+Do the server first. The new agent comes with it. PCs you already have stay approved.
 
 ## Backing up
 
