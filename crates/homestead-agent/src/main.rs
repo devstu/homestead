@@ -13,6 +13,7 @@ use homestead_agent::state::{
 use homestead_common::DEFAULT_HEARTBEAT_SECS;
 use homestead_common::auth::approval_code;
 use homestead_common::config::AgentConfig;
+use homestead_common::os::{Feature, OsType};
 use homestead_common::tls::install_crypto_provider;
 use tokio::sync::watch;
 use tracing::{info, warn};
@@ -239,13 +240,13 @@ fn main() -> Result<()> {
                     .context("failed to determine current agent path")?;
                 service::platform::install_and_start_service(&exe_path, &data_dir)?;
                 println!("Installed and started service '{}'", service::SERVICE_NAME);
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
                 if enroll_resp.pending {
                     // It cannot connect yet.
-                } else if homestead_agent::linux::wait_until_connected(std::time::Duration::from_secs(30)) {
+                } else if homestead_agent::connected::wait(std::time::Duration::from_secs(30)) {
                     println!("Connected to the server.");
                 } else {
-                    bail!("the service started but did not reach the server in 30 seconds; see `journalctl -u homestead-agent`");
+                    bail!("the service started but did not reach the server in 30 seconds; see {}", service::platform::LOG);
                 }
             } else {
                 println!("Skipping service install (--no-service). Run with: homestead-agent run --foreground --data-dir \"{}\"", data_dir.display());
@@ -261,7 +262,7 @@ fn main() -> Result<()> {
                 })?;
                 println!("Purged {}", data_dir.display());
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             if purge {
                 let exe = std::env::current_exe()?;
                 for suffix in ["", ".bak", ".failed"] {
@@ -272,6 +273,9 @@ fn main() -> Result<()> {
         }
         #[cfg(unix)]
         Command::RemoteCommands { setting, data_dir } => {
+            if !OsType::current().supports(Feature::Exec) {
+                bail!("the {} agent only reports; it has no remote commands to turn on", OsType::current());
+            }
             let paths = AgentPaths::from_data_dir(&data_dir);
             let mut cfg = load_config(&paths)?;
             cfg.remote_commands = setting == Switch::On;

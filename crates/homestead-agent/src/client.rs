@@ -115,6 +115,9 @@ pub async fn run_agent_loop(
             return Ok(());
         }
 
+        #[cfg(target_os = "macos")]
+        crate::service::platform::trim_log();
+
         let base_url = &cfg.server_urls[url_idx % cfg.server_urls.len()];
         url_idx = url_idx.wrapping_add(1);
 
@@ -176,6 +179,9 @@ fn refusal(feature: Feature, remote_commands: bool) -> Option<String> {
         ))
     }
 }
+
+/// The server may ask for less. Short in tests, which wait for the connection to be given up.
+const MIN_HEARTBEAT_SECS: u64 = if cfg!(test) { 1 } else { 5 };
 
 enum SessionExit {
     Shutdown,
@@ -251,9 +257,9 @@ async fn run_single_session(
                     heartbeat_secs,
                     "authenticated with Homestead server"
                 );
-                #[cfg(target_os = "linux")]
-                crate::linux::mark_connected();
-                heartbeat_secs.max(5)
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                crate::connected::mark();
+                heartbeat_secs.max(MIN_HEARTBEAT_SECS)
             }
             ServerMessage::AuthError { reason } => bail!("authentication rejected: {reason}"),
             other => bail!("unexpected auth reply: {other:?}"),
@@ -308,14 +314,23 @@ async fn run_single_session(
     let tls_pin = cfg.tls_cert_sha256.clone();
     let agent_label = cfg.label.clone();
     let server_base_url = base_url.to_string();
+    // The server answers heartbeats and sends pings, so silence means the connection is dead. A laptop that
+    // changed networks would otherwise wait many minutes for the old connection to fail.
+    let silence_limit = Duration::from_secs(heartbeat_secs * 4);
+    let mut last_frame = tokio::time::Instant::now();
     let exit_reason = loop {
         tokio::select! {
+            _ = tokio::time::sleep_until(last_frame + silence_limit) => {
+                warn!("no answer from the server; reconnecting");
+                break SessionExit::Disconnected { was_authenticated: true };
+            }
             _ = shutdown_rx.changed() => {
                 if *shutdown_rx.borrow() {
                     break SessionExit::Shutdown;
                 }
             }
             frame = ws_rx.next() => {
+                last_frame = tokio::time::Instant::now();
                 match frame {
                     Some(Ok(Message::Text(txt))) => {
                         match serde_json::from_str::<ServerMessage>(&txt) {
@@ -462,6 +477,43 @@ mod tests {
         stop.send(true).unwrap();
         agent.await.unwrap().unwrap();
         answers
+    }
+
+    /// A laptop that changed networks: the connection looks open, but nothing arrives any more.
+    #[tokio::test]
+    async fn a_silent_server_is_given_up_and_connected_to_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AgentPaths::from_data_dir(dir.path());
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let cfg = AgentConfig {
+            server_urls: vec![format!("http://{}", listener.local_addr().unwrap())],
+            tls_cert_sha256: None,
+            enrollment_token: None,
+            label: None,
+            authorized_ssh_keys: vec![],
+            heartbeat_secs: 1,
+            enrolled: true,
+            remote_commands: false,
+        };
+        crate::state::save_config(&paths, &cfg).unwrap();
+        let (stop, stop_rx) = watch::channel(false);
+        let agent = tokio::spawn(async move { run_agent_loop(&paths, stop_rx).await });
+
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+        for m in [
+            ServerMessage::AuthChallenge { nonce: "n".into() },
+            ServerMessage::AuthOk { server_version: "x".into(), heartbeat_secs: 1 },
+        ] {
+            ws.send(Message::Text(serde_json::to_string(&m).unwrap().into())).await.unwrap();
+        }
+        // `ws` stays open and silent.
+        tokio::time::timeout(Duration::from_secs(20), listener.accept())
+            .await
+            .expect("the agent did not reconnect")
+            .unwrap();
+        stop.send(true).unwrap();
+        agent.abort();
     }
 
     fn touch(path: &std::path::Path) -> JobKind {

@@ -37,7 +37,16 @@ pub fn probe_ssh_status() -> SshStatus {
             note: None,
         }
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        SshStatus {
+            installed: true,
+            running: crate::macos::ssh_enabled(),
+            port: 22,
+            note: None,
+        }
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         SshStatus {
             installed: false,

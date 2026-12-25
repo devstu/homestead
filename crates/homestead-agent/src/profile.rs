@@ -117,6 +117,10 @@ pub fn collect_heartbeat() -> HeartbeatPayload {
 }
 
 pub fn current_hostname() -> String {
+    #[cfg(target_os = "macos")]
+    if let Some(name) = crate::macos::computer_name() {
+        return name;
+    }
     System::host_name()
         .or_else(|| std::env::var("COMPUTERNAME").ok())
         .or_else(|| std::env::var("HOSTNAME").ok())
@@ -156,14 +160,21 @@ fn collect_network_adapters() -> Vec<NetworkAdapterInfo> {
         });
     }
 
-    // The server takes the LAN IP from the first adapter. On Linux that is the default route's.
+    // The server takes the LAN IP from the first adapter. On Linux and macOS that is the default route's.
     #[cfg(target_os = "linux")]
     let default_route = crate::linux::default_route_interface();
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    let default_route = crate::macos::default_route_interface();
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let default_route: Option<String> = None;
     let is_default = |name: &str| default_route.as_deref() == Some(name);
     #[cfg(target_os = "linux")]
     out.retain(|a| is_default(&a.name) || !crate::linux::is_container_interface(&a.name));
+    #[cfg(target_os = "macos")]
+    out.retain(|a| {
+        let tailscale = a.ipv4_addrs.iter().any(|ip| is_tailscale_ipv4(ip));
+        is_default(&a.name) || crate::macos::is_reported_interface(&a.name, tailscale)
+    });
 
     // Sort deterministically: prefer real LAN adapters (Ethernet/Wi-Fi) before virtual/hypervisor switches.
     out.sort_by(|a, b| {
@@ -195,7 +206,10 @@ fn collect_network_adapters() -> Vec<NetworkAdapterInfo> {
 fn is_person(user: &sysinfo::User) -> bool {
     #[cfg(target_os = "linux")]
     return matches!(**user.id(), 0 | 1000..=60000);
-    #[cfg(not(target_os = "linux"))]
+    // `nobody` is -2, which reads as a huge number here.
+    #[cfg(target_os = "macos")]
+    return (501..0x8000_0000).contains(&**user.id()) && !user.name().starts_with('_');
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         let _ = user;
         true
@@ -203,6 +217,7 @@ fn is_person(user: &sysinfo::User) -> bool {
 }
 
 /// Mounted disks. On Linux, leaves out virtual filesystems and repeat mounts of the same device.
+/// On macOS, leaves out the system's own volumes, which share the main disk's space.
 fn real_disks(disks: &Disks) -> Vec<&sysinfo::Disk> {
     let list = disks.list().iter();
     #[cfg(target_os = "linux")]
@@ -219,7 +234,11 @@ fn real_disks(disks: &Disks) -> Vec<&sysinfo::Disk> {
         real.retain(|d| seen.insert(d.name().to_os_string()));
         real
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    return list
+        .filter(|d| !d.mount_point().starts_with("/System"))
+        .collect();
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     list.collect()
 }
 
@@ -326,7 +345,16 @@ fn collect_os_details() -> (String, String, Option<String>) {
     (os_name, os_version, build)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn collect_os_details() -> (String, String, Option<String>) {
+    (
+        "macOS".into(),
+        System::os_version().unwrap_or_else(|| "unknown".into()),
+        crate::macos::build(),
+    )
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn collect_os_details() -> (String, String, Option<String>) {
     (
         System::name().unwrap_or_else(|| "Unknown OS".into()),
@@ -588,16 +616,37 @@ fn collect_windows_deep_details() -> DeepWindowsDetails {
         motherboard: Some(board).filter(|b| !b.is_empty()),
         admin_users: linux::admin_users(),
         windows_update_pending_count: pending,
-        windows_update_summary: Some(match pending {
-            Some(0) => "Up to date".into(),
-            Some(n) => format!("{n} pending update(s)"),
-            None => "Unavailable".into(),
-        }),
+        windows_update_summary: Some(update_summary(pending)),
         ..Default::default()
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+fn collect_windows_deep_details() -> DeepWindowsDetails {
+    use crate::macos;
+
+    let pending = macos::pending_updates();
+    DeepWindowsDetails {
+        logged_in_user: macos::logged_in_user(),
+        system_manufacturer: Some("Apple".into()),
+        system_model: macos::model(),
+        admin_users: macos::admin_users(),
+        windows_update_pending_count: pending,
+        windows_update_summary: Some(update_summary(pending)),
+        ..Default::default()
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn update_summary(pending: Option<u32>) -> String {
+    match pending {
+        Some(0) => "Up to date".into(),
+        Some(n) => format!("{n} pending update(s)"),
+        None => "Unavailable".into(),
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn collect_windows_deep_details() -> DeepWindowsDetails {
     DeepWindowsDetails {
         logged_in_user: probe_logged_in_user_fast(),
@@ -633,7 +682,11 @@ fn probe_logged_in_user_fast() -> Option<String> {
     {
         crate::linux::logged_in_user()
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::logged_in_user()
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         std::env::var("USER").ok().filter(|u| !u.is_empty())
     }

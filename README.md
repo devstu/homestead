@@ -1,6 +1,6 @@
 # Homestead
 
-Looks after the PCs in a home from a small server: status, OS and app updates, remote commands and terminal, wake and sleep, and a weekly health check. The server runs in Docker on Linux. Agents exist for Windows and Linux. A macOS agent is planned.
+Looks after the PCs in a home from a small server: status, OS and app updates, remote commands and terminal, wake and sleep, and a weekly health check. The server runs in Docker on Linux. Agents exist for Windows, Linux, and macOS. The Mac agent only reports.
 
 **To install it on Unraid, follow [unraid/README.md](./unraid/README.md).** Read its warnings first: anyone with the admin token has full control of every Windows PC, and the server must not be reachable from the internet.
 
@@ -107,6 +107,25 @@ cargo build --release -p homestead-agent --target x86_64-unknown-linux-musl
 ```
 
 The server's image already contains this file. To serve your own build instead, see [Your own agent files](#your-own-agent-files).
+
+## Mac agent
+
+It reports the Mac's status: model, macOS version, disk space, users, addresses, whether Remote Login is on, and how many updates the Mac last found. It runs nothing the server sends, and there is no setting to change that.
+
+The server does not hand out a Mac agent yet, so build it on a Mac and install it by hand. Take the server addresses, fingerprint and token from `http://YOUR-SERVER:8744/install.sh`; give `--server` once for each address. Then approve the Mac in the dashboard.
+
+```bash
+cargo build --release -p homestead-agent
+sudo install -d /usr/local/bin
+sudo install -o root -g wheel -m 755 target/release/homestead-agent /usr/local/bin/homestead-agent
+sudo /usr/local/bin/homestead-agent install --no-ssh --label "My Mac" \
+  --server https://SERVER:8743 --tls-sha256 FINGERPRINT --token TOKEN
+```
+
+- To update it, run the same commands again. The Mac keeps its identity.
+- Files: `/usr/local/bin/homestead-agent`, `/Library/Application Support/Homestead` (identity and config), `/Library/LaunchDaemons/homestead-agent.plist`.
+- Log: `/var/log/homestead-agent.log`. The agent empties it when it passes 5 MB. Remove: `sudo homestead-agent uninstall --purge`.
+- A sleeping Mac shows as offline.
 
 ## Building & Testing on Windows (`x86_64-pc-windows-gnu`)
 

@@ -12,7 +12,9 @@ use uuid::Uuid;
 
 #[cfg(windows)]
 pub const DEFAULT_DATA_DIR: &str = r"C:\ProgramData\Homestead";
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub const DEFAULT_DATA_DIR: &str = "/Library/Application Support/Homestead";
+#[cfg(not(any(windows, target_os = "macos")))]
 pub const DEFAULT_DATA_DIR: &str = "/var/lib/homestead";
 
 #[derive(Clone)]
@@ -96,7 +98,9 @@ pub fn load_or_create_identity(paths: &AgentPaths) -> Result<AgentIdentity> {
 fn identity_seed() -> Option<String> {
     #[cfg(target_os = "linux")]
     return crate::linux::identity_seed();
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    return crate::macos::identity_seed();
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     read_windows_machine_guid()
 }
 

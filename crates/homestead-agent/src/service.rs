@@ -305,6 +305,8 @@ pub mod linux {
 
     const UNIT: &str = "homestead-agent.service";
     const UNIT_PATH: &str = "/etc/systemd/system/homestead-agent.service";
+    /// Where to read the agent's log.
+    pub const LOG: &str = "`journalctl -u homestead-agent`";
 
     fn unit_file(exe_path: &Path, data_dir: &Path) -> String {
         format!(
@@ -352,7 +354,7 @@ WantedBy=multi-user.target
             .with_context(|| format!("failed to write {UNIT_PATH} (run as root)"))?;
         systemctl(&["daemon-reload"])?;
         systemctl(&["enable", UNIT])?;
-        crate::linux::clear_connected();
+        crate::connected::clear();
         restart_service()
     }
 
@@ -381,7 +383,135 @@ WantedBy=multi-user.target
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+pub mod macos {
+    use super::*;
+    use std::fs;
+    use std::process::Command;
+    use std::time::Duration;
+
+    use anyhow::{Context, bail};
+
+    const LABEL: &str = "homestead-agent";
+    const TARGET: &str = "system/homestead-agent";
+    const PLIST: &str = "/Library/LaunchDaemons/homestead-agent.plist";
+    pub const LOG: &str = "/var/log/homestead-agent.log";
+
+    fn xml(path: &Path) -> String {
+        path.display()
+            .to_string()
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+    }
+
+    fn plist(exe_path: &Path, data_dir: &Path) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>{LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{exe}</string>
+        <string>run</string>
+        <string>--foreground</string>
+        <string>--data-dir</string>
+        <string>{data}</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>EnvironmentVariables</key><dict><key>NO_COLOR</key><string>1</string></dict>
+    <key>StandardOutPath</key><string>{LOG}</string>
+    <key>StandardErrorPath</key><string>{LOG}</string>
+</dict>
+</plist>
+"#,
+            exe = xml(exe_path),
+            data = xml(data_dir),
+        )
+    }
+
+    fn launchctl(args: &[&str]) -> Result<()> {
+        let out = Command::new("/bin/launchctl")
+            .args(args)
+            .output()
+            .context("failed to run launchctl")?;
+        if !out.status.success() {
+            bail!(
+                "launchctl {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(())
+    }
+
+    fn is_loaded() -> bool {
+        launchctl(&["print", TARGET]).is_ok()
+    }
+
+    /// `bootout` can return before the service is gone, and loading it again then fails.
+    fn unload() -> Result<()> {
+        if !is_loaded() {
+            return Ok(());
+        }
+        let _ = launchctl(&["bootout", TARGET]);
+        for _ in 0..80 {
+            if !is_loaded() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        bail!("the old agent did not stop")
+    }
+
+    pub fn install_and_start_service(exe_path: &Path, data_dir: &Path) -> Result<()> {
+        // launchd starts the service from "/", so a relative path would not work.
+        let data_dir = fs::canonicalize(data_dir)?;
+        unload()?;
+        fs::write(PLIST, plist(exe_path, &data_dir))
+            .with_context(|| format!("failed to write {PLIST} (run as root)"))?;
+        crate::connected::clear();
+        launchctl(&["enable", TARGET])?;
+        launchctl(&["bootstrap", "system", PLIST])
+    }
+
+    pub fn restart_service() -> Result<()> {
+        launchctl(&["kickstart", "-k", TARGET])
+    }
+
+    pub fn uninstall_service() -> Result<()> {
+        unload()?;
+        for file in [PLIST, LOG] {
+            if Path::new(file).exists() {
+                fs::remove_file(file)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn query_service_state() -> String {
+        if !Path::new(PLIST).exists() {
+            "not installed".into()
+        } else if is_loaded() {
+            "active".into()
+        } else {
+            "inactive".into()
+        }
+    }
+
+    /// Empty the log when it gets large. launchd does not rotate it, and an agent that cannot reach
+    /// the server writes to it all day. launchd opens it for appending, so writing continues at the start.
+    pub fn trim_log() {
+        const MAX_BYTES: u64 = 5 * 1024 * 1024;
+        if fs::metadata(LOG).is_ok_and(|m| m.len() > MAX_BYTES) {
+            let _ = fs::OpenOptions::new().write(true).truncate(true).open(LOG);
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub mod unsupported {
     use super::*;
 
@@ -404,7 +534,9 @@ pub mod unsupported {
 
 #[cfg(target_os = "linux")]
 pub use linux as platform;
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+pub use macos as platform;
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub use unsupported as platform;
 #[cfg(windows)]
 pub use win as platform;
