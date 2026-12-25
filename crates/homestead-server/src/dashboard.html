@@ -1,0 +1,3586 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Homestead Fleet Control</title>
+<style>
+  :root {
+    --bg: #0a0f1d;
+    --bg-elev: #111827;
+    --bg-card: #151e31;
+    --bg-hover: #1c2740;
+    --border: #24314a;
+    --border-bright: #334668;
+    --text: #e5e7eb;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --green: #10b981;
+    --green-bg: rgba(16, 185, 129, 0.14);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.15);
+    --red: #ef4444;
+    --red-bg: rgba(239, 68, 68, 0.15);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.45;
+    min-height: 100vh;
+  }
+  a { color: #60a5fa; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, pre { font-family: var(--mono); }
+
+  /* Header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(10, 15, 29, 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border-bright);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .badge.green { background: var(--green-bg); border-color: rgba(16,185,129,.4); color: #34d399; }
+  .badge.amber { background: var(--amber-bg); border-color: rgba(245,158,11,.4); color: #fbbf24; }
+  .badge.red { background: var(--red-bg); border-color: rgba(239,68,68,.4); color: #f87171; }
+  .badge.blue { background: rgba(59,130,246,.15); border-color: rgba(59,130,246,.4); color: #93c5fd; }
+
+  nav.tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 7px 13px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .tab-btn:hover { background: var(--bg-card); color: var(--text); }
+  .tab-btn.active {
+    background: var(--bg-card);
+    border-color: var(--border-bright);
+    color: #fff;
+  }
+
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Buttons & Inputs */
+  button, .btn {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid var(--border-bright);
+    background: var(--bg-card);
+    color: var(--text);
+    padding: 7px 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover, .btn:hover { background: var(--bg-hover); text-decoration: none; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary, .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  button.primary:hover, .btn.primary:hover { background: var(--accent-hover); }
+  button.danger {
+    background: var(--red-bg);
+    border-color: rgba(239,68,68,.45);
+    color: #fca5a5;
+  }
+  button.danger:hover { background: rgba(239,68,68,.26); }
+  button.warn {
+    background: var(--amber-bg);
+    border-color: rgba(245,158,11,.45);
+    color: #fcd34d;
+  }
+  button.sm { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+  button.ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+  button.ghost:hover { background: var(--bg-card); color: var(--text); }
+
+  input[type="text"], input[type="password"], input[type="number"], select, textarea {
+    background: #080d19;
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 8px 11px;
+    font-family: inherit;
+    font-size: 13px;
+    outline: none;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+  }
+  textarea { font-family: var(--mono); resize: vertical; }
+
+  /* Layout */
+  main {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+  .hidden { display: none !important; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .kpi-label { font-size: 12px; color: var(--text-muted); font-weight: 500; }
+  .kpi-val { font-size: 26px; font-weight: 700; margin-top: 4px; letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+  .panel {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 18px;
+  }
+  .panel-header {
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .panel-title { font-weight: 700; font-size: 14px; }
+  .panel-body { padding: 16px; }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th {
+    text-align: left;
+    padding: 10px 12px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    background: rgba(15, 23, 42, 0.7);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 11px 12px;
+    border-bottom: 1px solid rgba(36, 49, 74, 0.65);
+    vertical-align: middle;
+  }
+  tr.clickable { cursor: pointer; transition: background .12s; }
+  tr.clickable:hover { background: var(--bg-hover); }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    margin-right: 6px;
+  }
+  .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.off { background: #64748b; }
+
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--text-muted); }
+  .dim { color: var(--text-dim); font-size: 12px; }
+
+  .inline-edit-btn {
+    opacity: 0.65;
+    padding: 2px 6px;
+    font-size: 11px;
+    margin-left: 6px;
+  }
+  .inline-edit-btn:hover { opacity: 1; }
+
+  .copy-chip {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(30, 41, 59, 0.75);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    margin-bottom: 2px;
+  }
+  .copy-chip:hover { border-color: var(--accent); color: #fff; }
+
+  /* Drawer */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 7, 15, 0.72);
+    z-index: 50;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .drawer {
+    width: min(900px, 100vw);
+    height: 100%;
+    background: var(--bg-elev);
+    border-left: 1px solid var(--border-bright);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: -20px 0 60px rgba(0,0,0,.6);
+  }
+  .drawer-head {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    background: #0d1424;
+  }
+  .drawer-actions {
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: #0f172a;
+  }
+  .drawer-action-panel {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    background: #0a1020;
+  }
+  .drawer-tabs {
+    padding: 8px 20px 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    background: #0d1424;
+  }
+  .drawer-tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 6px 6px 0 0;
+    color: var(--text-muted);
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  .drawer-tab.active {
+    color: #fff;
+    border-bottom-color: var(--accent);
+    background: rgba(59,130,246,.08);
+  }
+  .drawer-body {
+    padding: 18px 20px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .kv {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .kv-k { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+  .kv-v { font-size: 13px; font-weight: 600; margin-top: 3px; word-break: break-word; }
+
+  .disk-bar {
+    height: 7px;
+    background: #1e293b;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 5px;
+  }
+  .disk-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .disk-fill.warn { background: var(--amber); }
+  .disk-fill.crit { background: var(--red); }
+
+  pre.code-box {
+    background: #060a14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 8px 0 0;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .one-liner {
+    background: #060a14;
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: #34d399;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 18px;
+  }
+
+  .result-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-top: 10px;
+  }
+  .result-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 7, 15, 0.85);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal {
+    max-width: 440px;
+    width: 100%;
+    background: var(--bg-elev);
+    border: 1px solid var(--border-bright);
+    border-radius: 14px;
+    padding: 24px;
+    box-shadow: 0 25px 60px rgba(0,0,0,.6);
+  }
+  .modal h2 { margin: 0 0 8px; font-size: 18px; }
+  .modal p { margin: 0 0 16px; color: var(--text-muted); font-size: 13px; }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 120;
+    background: #1e293b;
+    border: 1px solid var(--border-bright);
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5);
+    max-width: 440px;
+  }
+  #toast.err { border-color: var(--red); background: #2d141a; color: #fecaca; }
+  #toast.ok { border-color: var(--green); background: #0e2923; color: #a7f3d0; }
+
+  .row-form {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  details summary {
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+  }
+  details summary::-webkit-details-marker { display: none; }
+
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
+  }
+  .dot.pulse { animation: pulseDot 1.3s ease-in-out infinite; background: #60a5fa; box-shadow: 0 0 8px #60a5fa; }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  .modal.modal-lg {
+    max-width: 820px;
+    padding: 20px;
+  }
+
+  /* Live Stream Viewer */
+  .stream-box {
+    background: #050912;
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 380px;
+    overflow-y: auto;
+    margin-top: 8px;
+    color: var(--text);
+  }
+  .stream-box.tall { max-height: 55vh; min-height: 220px; }
+  .stream-stderr { color: #fcd34d; }
+  .stream-err { color: #fca5a5; }
+  .stream-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    font-size: 12px;
+  }
+
+  /* Embedded Terminal */
+  .term-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    padding: 12px 20px 18px;
+    background: var(--bg-elev);
+  }
+  .term-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .term-screen {
+    flex: 1;
+    min-height: 360px;
+    background: #050912;
+    border: 1px solid var(--border-bright);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.38;
+    color: #e5e7eb;
+    overflow-y: auto;
+    overflow-x: auto;
+    outline: none;
+    white-space: pre;
+    cursor: text;
+    user-select: text;
+  }
+  .term-screen:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+  }
+  .term-line { min-height: 1.38em; }
+  .term-cursor { background: #e5e7eb; color: #050912; border-radius: 1px; }
+  .term-screen:not(:focus) .term-cursor {
+    background: transparent;
+    outline: 1px solid rgba(229, 231, 235, 0.55);
+    color: inherit;
+  }
+  .term-probe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.38;
+    white-space: pre;
+  }
+
+  /* File Transfer & Quick Actions */
+  .file-section {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .file-section h4 { margin: 0 0 6px; font-size: 14px; }
+  .preset-chip {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(30, 41, 59, 0.8);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    margin: 3px 4px 0 0;
+  }
+  .preset-chip:hover { border-color: var(--accent); color: #fff; }
+  .wake-btn {
+    padding: 2px 7px;
+    font-size: 11px;
+    margin-left: 6px;
+    border-color: rgba(59, 130, 246, 0.45);
+    color: #93c5fd;
+  }
+  .wake-btn:hover { background: rgba(59, 130, 246, 0.2); color: #fff; }
+  .action-divider {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    align-self: center;
+    margin: 0 2px;
+  }
+  input[type="file"] {
+    background: #080d19;
+    border: 1px dashed var(--border-bright);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 8px 11px;
+    font-size: 13px;
+    width: 100%;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Homestead</span>
+      <span id="hdrVersion" class="badge">v-</span>
+      <span id="hdrCounts" class="badge blue">0 / 0 online</span>
+    </div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="fleet">Fleet Overview</button>
+      <button class="tab-btn" data-tab="actions">Fleet Actions &amp; Enrollment</button>
+      <button class="tab-btn" data-tab="jobs">Job History</button>
+    </nav>
+  </div>
+  <div class="header-controls">
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);cursor:pointer">
+      <input type="checkbox" id="autoRefreshChk" checked> Auto-refresh (10s)
+    </label>
+    <button id="btnRefreshNow" class="sm">Refresh</button>
+    <button id="btnTokenModal" class="sm ghost">Admin Token</button>
+  </div>
+</header>
+
+<main>
+  <!-- TAB 1: FLEET OVERVIEW -->
+  <section id="tab-fleet">
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label">Online PCs</div>
+        <div class="kpi-val" id="kpiOnline" style="color:var(--green)">0</div>
+        <div class="kpi-sub" id="kpiTotal">0 total enrolled</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Offline PCs</div>
+        <div class="kpi-val" id="kpiOffline" style="color:var(--text-muted)">0</div>
+        <div class="kpi-sub">waiting for check-in</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Pending Reboot / Rename</div>
+        <div class="kpi-val" id="kpiPending" style="color:var(--amber)">0</div>
+        <div class="kpi-sub">staged updates or renames</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">OpenSSH Ready</div>
+        <div class="kpi-val" id="kpiSsh" style="color:#60a5fa">0</div>
+        <div class="kpi-sub">sshd running on port 22</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Household Fleet</div>
+        <div class="row-form">
+          <input type="text" id="fleetFilter" placeholder="Filter hostname, label, OS, group, IP, user..." style="width:260px">
+          <button class="sm" id="btnHealthAll">Check Health (All)</button>
+          <button class="sm" id="btnQuickProfileAll">Refresh All Profiles</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Hostname</th>
+              <th>Room / Label</th>
+              <th>OS / Group</th>
+              <th>LAN / Tailscale IP</th>
+              <th>Hardware (CPU / GPU / RAM / Disk)</th>
+              <th>User</th>
+              <th>SSH</th>
+              <th>Agent</th>
+              <th>Last Seen</th>
+            </tr>
+          </thead>
+          <tbody id="fleetTbody">
+            <tr><td colspan="10" class="muted" style="text-align:center;padding:30px">Loading fleet...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: FLEET ACTIONS & ENROLLMENT -->
+  <section id="tab-actions" class="hidden">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Fleet Action Targets</div>
+        <div class="row-form">
+          <label class="dim" for="fleetScopeGroup">Group:</label>
+          <select id="fleetScopeGroup" style="padding:5px 8px;font-size:12px"><option value="">All groups</option></select>
+          <label class="dim" for="fleetScopeOs">OS:</label>
+          <select id="fleetScopeOs" style="padding:5px 8px;font-size:12px">
+            <option value="">All</option>
+            <option value="windows">Windows</option>
+            <option value="linux">Linux</option>
+            <option value="macos">macOS</option>
+          </select>
+          <span class="dim" id="fleetScopeNote"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Fleet Commands</div>
+        <div class="row-form">
+          <button class="sm" id="btnFleetProfile">Refresh All Profiles</button>
+          <button class="sm" id="btnFleetSyncSsh">Sync SSH Keys All</button>
+          <button class="sm warn" id="btnFleetUpdate">Self-Update All</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div id="fleetPresets" style="margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap">
+          <span class="dim" style="align-self:center">Presets:</span>
+          <button class="sm ghost" data-preset="hostname; Get-CimInstance Win32_OperatingSystem | Select-Object -ExpandProperty Caption">OS &amp; Hostname</button>
+          <button class="sm ghost" data-preset="Get-PSDrive -PSProvider FileSystem | Select-Object Name,@{N='FreeGB';E={[math]::Round($_.Free/1GB,1)}},@{N='UsedGB';E={[math]::Round($_.Used/1GB,1)}} | Format-Table -AutoSize">Disk Space</button>
+          <button class="sm ghost" data-preset="Get-Service sshd | Select-Object Status,StartType | Format-Table -AutoSize">Check OpenSSH</button>
+          <button class="sm ghost" data-preset="winget list --upgrade-available 2>$null | Select-Object -First 25">Check Winget Updates</button>
+        </div>
+        <textarea id="fleetScript" rows="4" style="width:100%" placeholder="Enter a command or script"></textarea>
+        <div class="row-form" style="margin-top:10px;justify-content:space-between">
+          <div class="row-form">
+            <label class="dim">Timeout (s):</label>
+            <input type="number" id="fleetTimeout" value="60" min="5" max="3600" style="width:90px">
+            <label class="dim" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer" title="Waits up to 24 hours"><input type="checkbox" id="fleetExecWhenOnline"> If offline, run when back online</label>
+          </div>
+          <button class="primary" id="btnFleetExec">Run on Online Windows PCs</button>
+        </div>
+        <div id="fleetExecResults" style="margin-top:14px"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Fleet OS Updates &amp; Winget</div>
+        <div class="row-form">
+          <label class="dim" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer" title="Waits up to 24 hours"><input type="checkbox" id="fleetUpdatesWhenOnline"> If offline, run when back online</label>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);cursor:pointer">
+            <input type="checkbox" id="fleetUpdatesAsync" checked> Run async (live stream)
+          </label>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="two-col" style="gap:14px">
+          <div class="file-section" style="margin-bottom:0">
+            <h4>OS Updates</h4>
+            <div class="dim" style="margin-bottom:10px">Check or install pending updates. Goes to Windows PCs unless OS is set to Linux above.</div>
+            <div class="row-form" style="margin-bottom:8px">
+              <button class="sm" id="btnFleetWinCheck">Check Updates (All)</button>
+            </div>
+            <div class="row-form">
+              <select id="fleetWinRebootPolicy" style="padding:5px 8px;font-size:12px">
+                <option value="manual">Reboot: Manual</option>
+                <option value="when_idle">Reboot: When Idle</option>
+                <option value="now">Reboot: Now</option>
+              </select>
+              <button class="sm warn" id="btnFleetWinInstall">Install Updates (All)</button>
+            </div>
+          </div>
+
+          <div class="file-section" style="margin-bottom:0">
+            <h4>Winget Package Manager</h4>
+            <div class="dim" style="margin-bottom:10px">Inspect, upgrade, or install packages fleet-wide via Windows Package Manager.</div>
+            <div class="row-form" style="margin-bottom:8px">
+              <button class="sm" id="btnFleetWingetList">Winget List Upgrades (All)</button>
+              <button class="sm warn" id="btnFleetWingetUpgradeAll">Winget Upgrade All (All)</button>
+            </div>
+            <div class="row-form">
+              <input type="text" id="fleetWingetPkgId" placeholder="Package ID (e.g. 7zip.7zip)" style="flex:1;min-width:160px;padding:5px 8px;font-size:12px">
+              <button class="sm" id="btnFleetWingetUpgradePkg">Upgrade Pkg</button>
+              <button class="sm primary" id="btnFleetWingetInstallPkg">Install Pkg</button>
+            </div>
+          </div>
+        </div>
+        <div id="fleetUpdatesResults" style="margin-top:14px"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="discordAlertsPanel">
+      <div class="panel-header">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="panel-title">Discord Webhook Alerts</div>
+          <span id="alertsStatusBadge" class="badge">Loading...</span>
+        </div>
+        <button class="sm" id="btnRefreshAlerts">Refresh Status</button>
+      </div>
+      <div class="panel-body">
+        <div id="alertsRulesSummary" class="dim" style="margin-bottom:12px">Loading alert rules...</div>
+        <div class="kv-grid" style="margin-bottom:12px">
+          <div class="kv">
+            <div class="kv-k">Alerts Sent</div>
+            <div class="kv-v" id="alertsSentCount">-</div>
+          </div>
+          <div class="kv">
+            <div class="kv-k">Last Alert</div>
+            <div class="kv-v" id="alertsLastAt">-</div>
+          </div>
+          <div class="kv">
+            <div class="kv-k">Last Error</div>
+            <div class="kv-v" id="alertsLastError">-</div>
+          </div>
+        </div>
+        <div class="row-form">
+          <input type="text" id="alertTestMsg" placeholder="Optional custom test message..." style="flex:1;min-width:220px">
+          <button class="sm primary" id="btnSendTestAlert">Send Test Alert</button>
+          <span id="alertsConfigHint" class="dim hidden">Set <code>HOMESTEAD_DISCORD_WEBHOOK</code> on server</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Discord &amp; LAN Enrollment</div>
+          <div class="row-form">
+            <a class="btn sm" href="/install" target="_blank">Open Install Guide &nearr;</a>
+            <a class="btn primary sm" href="/downloads/homestead-setup.zip" download>Download homestead-setup.zip</a>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="dim" style="margin-bottom:6px">Shareable setup instructions page (no login required on home LAN):</div>
+          <div class="one-liner" style="margin-bottom:12px">
+            <span id="shareInstallUrl" style="color:#93c5fd">Loading...</span>
+            <button class="sm" id="btnCopyInstallUrl">Copy Link</button>
+          </div>
+          <div class="dim" style="margin-bottom:6px">Copy-paste in Administrator PowerShell (or send via Discord):</div>
+          <div class="one-liner">
+            <span id="discordOneLiner">Loading...</span>
+            <button class="sm" id="btnCopyOneLiner">Copy</button>
+          </div>
+          <div class="dim" style="margin:10px 0 6px">Linux (x86_64 with systemd), in a terminal:</div>
+          <div class="one-liner">
+            <span id="linuxOneLiner">Loading...</span>
+            <button class="sm" id="btnCopyLinuxOneLiner">Copy</button>
+          </div>
+          <div style="margin-top:14px" class="kv-grid">
+            <div class="kv">
+              <div class="kv-k">TLS Cert SHA-256</div>
+              <div class="kv-v mono" id="infoTlsSha" style="font-size:11px">-</div>
+            </div>
+            <div class="kv">
+              <div class="kv-k">Scheduled Profile Poll</div>
+              <div class="kv-v" id="infoPollSecs">-</div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 0 8px;flex-wrap:wrap;gap:8px">
+            <strong>Enrollment Tokens</strong>
+            <div class="row-form">
+              <input type="text" id="newTokenLabel" placeholder="Token label" style="width:130px;padding:5px 8px">
+              <button class="sm" id="btnCreateToken">Create</button>
+              <button class="sm warn" id="btnRotateTokens">Rotate All</button>
+            </div>
+          </div>
+          <div id="newTokenBanner" class="hidden" style="background:var(--green-bg);border:1px solid rgba(16,185,129,.45);border-radius:8px;padding:10px 12px;margin-bottom:10px">
+            <div style="font-size:12px;color:#6ee7b7;font-weight:600">New Enrollment Token (copy now):</div>
+            <div class="row-form" style="margin-top:4px;justify-content:space-between">
+              <code id="newTokenValue" style="word-break:break-all;color:#fff"></code>
+              <button class="sm" id="btnCopyNewToken">Copy</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Label</th><th>Preview</th><th>Status</th><th>Created</th><th></th></tr>
+              </thead>
+              <tbody id="tokensTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Auto-Generated OpenSSH Config</div>
+          <div class="row-form">
+            <button class="sm" id="btnRefreshSsh">Refresh</button>
+            <button class="sm primary" id="btnCopySsh">Copy Config</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="dim" style="margin-bottom:6px">Continuously updated on enrollment, heartbeat IP changes, label edits, and hostname renames.</div>
+          <pre id="sshConfigBox" class="code-box" style="max-height:460px">Loading...</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: GLOBAL JOB HISTORY -->
+  <section id="tab-jobs" class="hidden">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Recent Fleet Jobs</div>
+        <div class="row-form">
+          <input type="text" id="jobsTargetFilter" placeholder="Filter by machine (optional)" style="width:220px">
+          <button class="sm" id="btnLoadJobs">Reload</button>
+        </div>
+      </div>
+      <div class="panel-body" id="globalJobsContainer">
+        <div class="muted">Loading jobs...</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- MACHINE DETAIL DRAWER -->
+<div id="drawerBackdrop" class="drawer-backdrop hidden">
+  <div class="drawer" role="dialog" aria-modal="true">
+    <div class="drawer-head">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2 id="drwHost" style="margin:0;font-size:18px">-</h2>
+          <span id="drwOnlineBadge" class="badge">-</span>
+          <span id="drwOsBadge" class="badge">-</span>
+          <span id="drwDesiredBadge" class="badge amber hidden"></span>
+          <span id="drwRebootBadge" class="badge amber hidden">Reboot Pending</span>
+        </div>
+        <div style="margin-top:5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="dim">Label:</span>
+          <strong id="drwLabel">-</strong>
+          <button class="sm ghost" id="btnDrwEditLabel">Edit Label</button>
+          <span class="dim">Group:</span>
+          <strong id="drwGroup">-</strong>
+          <button class="sm ghost" id="btnDrwEditGroup">Edit Group</button>
+          <span class="dim mono" id="drwMachineId"></span>
+        </div>
+      </div>
+      <button id="btnCloseDrawer" class="sm">Close &times;</button>
+    </div>
+
+    <div class="drawer-actions">
+      <button class="sm" id="btnActProfile" data-feature="profile">Refresh Profile</button>
+      <button class="sm" id="btnActIdentify" data-feature="identify">Identify PC</button>
+      <button class="sm primary" id="btnActRename" data-feature="rename">Rename Hostname</button>
+      <button class="sm" id="btnActExec" data-feature="exec">Run PowerShell</button>
+      <button class="sm" id="btnActWinUpdate" data-feature="os_update">OS Updates</button>
+      <button class="sm" id="btnActWinget" data-feature="winget">Winget</button>
+      <button class="sm" id="btnActSyncSsh" data-feature="sync_ssh_keys">Sync SSH Keys</button>
+      <button class="sm warn" id="btnActUpdate" data-feature="self_update">Self-Update</button>
+      <span class="action-divider"></span>
+      <button class="sm" id="btnActWake" data-feature="wake" title="Send Wake-on-LAN magic packet">Wake (WoL)</button>
+      <button class="sm danger" id="btnActPower" data-feature="reboot shutdown sleep">Power</button>
+      <button class="sm danger" id="btnActDelete">Delete</button>
+    </div>
+
+    <div id="drawerActionPanel" class="drawer-action-panel hidden"></div>
+
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-dtab="hardware">Hardware &amp; OS</button>
+      <button class="drawer-tab" data-dtab="health" data-feature="health_check">Health</button>
+      <button class="drawer-tab" data-dtab="security">Users &amp; Security</button>
+      <button class="drawer-tab" data-dtab="apps">Installed Apps</button>
+      <button class="drawer-tab" data-dtab="files" data-feature="files">Files</button>
+      <button class="drawer-tab" data-dtab="terminal" data-feature="shell">Terminal</button>
+      <button class="drawer-tab" data-dtab="history">Profile History</button>
+      <button class="drawer-tab" data-dtab="jobs">Job Logs</button>
+    </div>
+
+    <div class="drawer-body" id="drawerBody">
+      <div class="muted">Loading machine details...</div>
+    </div>
+
+    <div id="drawerTerminalPane" class="term-pane hidden">
+      <div class="term-toolbar">
+        <div class="row-form">
+          <span id="termStatusBadge" class="badge"><span class="dot off" style="margin:0"></span>Disconnected</span>
+          <select id="termShellSelect" style="padding:4px 8px;font-size:12px">
+          </select>
+          <span id="termDims" class="dim mono">80x24</span>
+        </div>
+        <div class="row-form">
+          <button class="sm primary" id="btnTermConnect">Connect</button>
+          <button class="sm" id="btnTermDisconnect" disabled>Disconnect</button>
+          <button class="sm warn" id="btnTermCtrlC" disabled title="Send Ctrl+C (SIGINT)">Ctrl+C</button>
+          <button class="sm ghost" id="btnTermClear">Clear</button>
+        </div>
+      </div>
+      <div id="termScreen" class="term-screen" tabindex="0" aria-label="Interactive remote terminal"></div>
+      <div class="dim" style="margin-top:6px;font-size:11px">Click terminal to type. Supports arrows, Tab, Ctrl+C/D/L/Z, and paste. Escape sends ESC to shell.</div>
+    </div>
+  </div>
+</div>
+
+<!-- LOGIN / ADMIN TOKEN MODAL -->
+<div id="tokenModal" class="modal-backdrop hidden">
+  <div class="modal">
+    <h2>Homestead Admin Authentication</h2>
+    <p>Enter your Homestead admin bearer token (found in <code>data/admin.token</code> on the server). It is stored locally in your browser.</p>
+    <form id="tokenForm">
+      <input type="password" id="tokenInput" placeholder="hsa_..." style="width:100%;margin-bottom:12px" autocomplete="off">
+      <div id="tokenErr" class="hidden" style="color:#f87171;font-size:12px;margin-bottom:10px"></div>
+      <div class="row-form" style="justify-content:flex-end">
+        <button type="button" id="btnClearToken" class="ghost sm">Sign Out</button>
+        <button type="submit" class="primary">Connect</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- LIVE JOB STREAM MODAL -->
+<div id="jobStreamModal" class="modal-backdrop hidden">
+  <div class="modal modal-lg" role="dialog" aria-modal="true">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2 id="jsmTitle" style="margin:0;font-size:16px">Live Job Output</h2>
+          <span id="jsmStatusBadge" class="badge blue"><span class="dot pulse" style="margin:0"></span>running</span>
+          <span id="jsmMeta" class="dim mono"></span>
+        </div>
+        <div id="jsmCmd" class="dim mono" style="margin-top:4px;word-break:break-all"></div>
+      </div>
+      <button id="btnCloseJobStream" class="sm">Close &times;</button>
+    </div>
+    <div class="row-form" style="justify-content:space-between;margin-bottom:6px">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);cursor:pointer">
+        <input type="checkbox" id="jsmAutoScroll" checked> Auto-scroll
+      </label>
+      <div class="row-form">
+        <button class="sm" id="btnJsmSnapshot">Refresh Snapshot</button>
+        <button class="sm" id="btnJsmCopy">Copy Output</button>
+      </div>
+    </div>
+    <div id="jsmError" class="hidden" style="background:var(--red-bg);border:1px solid rgba(239,68,68,.4);color:#fca5a5;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:8px;font-family:var(--mono)"></div>
+    <div id="jsmOutput" class="stream-box tall"></div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+(() => {
+  const LS_KEY = 'homestead_admin_token';
+  const state = {
+    token: localStorage.getItem(LS_KEY) || '',
+    tab: 'fleet',
+    info: null,
+    machines: [],
+    selectedId: null,
+    detail: null,
+    profileHistory: [],
+    drawerTab: 'hardware',
+    drawerAction: null,
+    appFilter: '',
+    refreshTimer: null,
+    actionStreamEs: null,
+    modalStreamEs: null,
+    modalStreamJobId: null,
+    alertsStatus: null,
+    health: {},
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  const OS_NAMES = { windows: 'Windows', linux: 'Linux', macos: 'macOS' };
+  const osName = (os) => OS_NAMES[os] || 'Unknown OS';
+  // The server decides what each OS supports; the dashboard only hides the rest.
+  const scriptLang = (os) => os === 'windows' ? 'PowerShell' : 'bash';
+  // Scripts and OS updates go to one OS at a time. The server uses the same default.
+  const singleOs = () => $('fleetScopeOs').value || 'windows';
+  const supports = (m, feature) => !!m && (m.features || []).includes(feature);
+
+  let toastTimer = null;
+  function toast(msg, kind = 'ok') {
+    const el = $('toast');
+    el.textContent = msg;
+    el.className = kind === 'err' ? 'err' : 'ok';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
+  }
+
+  async function copyText(text, label = 'Copied') {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${label} copied to clipboard`);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      toast(`${label} copied to clipboard`);
+    }
+  }
+
+  function fmtRelTime(iso) {
+    if (!iso) return '-';
+    const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+    if (isNaN(diff)) return iso;
+    if (diff < 5) return 'just now';
+    if (diff < 60) return `${diff}s ago`;
+    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+    return `${Math.floor(diff / 86400)}d ago`;
+  }
+
+  function fmtUptime(secs) {
+    if (secs == null) return '-';
+    const d = Math.floor(secs / 86400);
+    const h = Math.floor((secs % 86400) / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    if (d > 0) return `${d}d ${h}h`;
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m`;
+  }
+
+  function fmtRam(mb) {
+    if (mb == null) return '-';
+    return `${Math.round(mb / 1024)} GB`;
+  }
+
+  function shortCpu(cpu) {
+    if (!cpu) return '';
+    return cpu.replace(/\(R\)|\(TM\)|Processor|CPU|@.*$/gi, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function fmtBytes(bytes) {
+    if (bytes == null || isNaN(bytes)) return '-';
+    const b = Number(bytes);
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  function base64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+
+  function base64ToUint8Array(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  // --- Live SSE Job Streaming ---
+
+  function stopActionStream() {
+    if (state.actionStreamEs) {
+      try { state.actionStreamEs.close(); } catch {}
+      state.actionStreamEs = null;
+    }
+  }
+
+  function appendStreamChunk(boxEl, stream, chunk, autoScroll = true) {
+    if (!boxEl || !chunk) return;
+    const span = document.createElement('span');
+    if (stream === 'stderr') span.className = 'stream-stderr';
+    else if (stream === 'error') span.className = 'stream-err';
+    span.textContent = chunk;
+    boxEl.appendChild(span);
+    if (autoScroll) {
+      boxEl.scrollTop = boxEl.scrollHeight;
+    }
+  }
+
+  const isWaiting = (job) => !!job && job.status === 'queued';
+  const isActive = (job) => !!job && (job.status === 'running' || job.status === 'queued');
+  const WAITING_NOTE = '<span class="dim">Offline. This will run when the machine is next online. You can close this page.</span>';
+
+  function cancelButton(job) {
+    return isWaiting(job) ? `<button class="sm danger" data-cancel-job="${esc(job.job_id)}">Cancel</button>` : '';
+  }
+
+  async function cancelJob(jobId) {
+    try {
+      await api(`/api/admin/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST', json: {} });
+      toast('Job cancelled');
+    } catch (e) { toast(`Cancel failed: ${e.message}`, 'err'); }
+    if (state.tab === 'jobs') loadGlobalJobs();
+    if (state.selectedId) loadMachineDetail(state.selectedId, true);
+  }
+
+  function formatStatusBadgeHtml(status) {
+    if (status === 'queued') return '<span class="badge amber">waiting</span>';
+    if (status === 'cancelled' || status === 'expired') return `<span class="badge">${status}</span>`;
+    if (status === 'completed') return '<span class="badge green">completed</span>';
+    if (status === 'running') return '<span class="badge blue"><span class="dot pulse" style="margin:0"></span>running</span>';
+    return `<span class="badge red">${esc(status || 'failed')}</span>`;
+  }
+
+  function streamJobInto(containerEl, jobRec, opts = {}) {
+    stopActionStream();
+    if (!containerEl || !jobRec) return;
+    const jobId = jobRec.job_id;
+
+    containerEl.innerHTML = `
+      <div class="stream-meta">
+        <div class="row-form">
+          <span class="js-st-badge">${formatStatusBadgeHtml(jobRec.status)}</span>
+          <span class="dim mono">${esc(jobId)}</span>
+          <span class="dim mono js-st-meta"></span>
+        </div>
+        <button class="sm ghost" data-stream-job="${esc(jobId)}" data-stream-host="${esc(jobRec.hostname || '')}" data-stream-cmd="${esc(jobRec.command || '')}">Expand Stream</button>
+      </div>
+      <div class="js-st-err hidden" style="margin-top:6px;color:#fca5a5;font-family:var(--mono);font-size:12px"></div>
+      <div class="stream-box js-st-out"></div>
+    `;
+
+    const badgeWrap = containerEl.querySelector('.js-st-badge');
+    const metaEl = containerEl.querySelector('.js-st-meta');
+    const errEl = containerEl.querySelector('.js-st-err');
+    const outEl = containerEl.querySelector('.js-st-out');
+
+    let lastSeq = 0;
+    let gotChunks = false;
+    let finished = false;
+
+    const finalize = (job) => {
+      if (finished) return;
+      finished = true;
+      stopActionStream();
+      if (badgeWrap) badgeWrap.innerHTML = formatStatusBadgeHtml(job.status);
+      const parts = [];
+      if (job.exit_code != null) parts.push(`exit=${job.exit_code}`);
+      if (job.duration_ms != null) parts.push(`${job.duration_ms}ms`);
+      if (metaEl) metaEl.textContent = parts.join(' · ');
+      if (job.error && errEl) {
+        errEl.textContent = `ERROR: ${job.error}`;
+        errEl.classList.remove('hidden');
+      }
+      if (!gotChunks && outEl) {
+        outEl.innerHTML = '';
+        if (job.stdout) appendStreamChunk(outEl, 'stdout', job.stdout, true);
+        if (job.stderr) appendStreamChunk(outEl, 'stderr', (job.stdout ? '\n' : '') + job.stderr, true);
+        if (!job.stdout && !job.stderr && !job.error) {
+          outEl.innerHTML = '<span class="dim">(no output)</span>';
+        }
+      }
+      if (opts.onComplete) opts.onComplete(job);
+    };
+
+    if (!isActive(jobRec)) {
+      finalize(jobRec);
+      return;
+    }
+    if (isWaiting(jobRec)) {
+      outEl.innerHTML = WAITING_NOTE;
+      loadMachineDetail(state.selectedId, true); // Show it in the job list.
+    }
+
+    const url = `/api/admin/jobs/${encodeURIComponent(jobId)}/stream?token=${encodeURIComponent(state.token)}`;
+    const es = new EventSource(url);
+    state.actionStreamEs = es;
+
+    es.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === 'output') {
+          if (msg.seq != null && msg.seq <= lastSeq) return;
+          if (msg.seq != null) lastSeq = msg.seq;
+          if (!gotChunks) {
+            outEl.innerHTML = '';
+            badgeWrap.innerHTML = formatStatusBadgeHtml('running');
+          }
+          gotChunks = true;
+          appendStreamChunk(outEl, msg.stream || 'stdout', msg.chunk || '', true);
+        } else if (msg.event === 'completed' && msg.job) {
+          finalize(msg.job);
+        }
+      } catch {}
+    };
+
+    es.onerror = () => {
+      if (finished) return;
+      setTimeout(async () => {
+        if (finished || state.actionStreamEs !== es) return;
+        try {
+          const snap = await api(`/api/admin/jobs/${encodeURIComponent(jobId)}`);
+          if (snap && !isActive(snap)) {
+            finalize(snap);
+          }
+        } catch {}
+      }, 450);
+    };
+  }
+
+  function closeJobStreamModal() {
+    if (state.modalStreamEs) {
+      try { state.modalStreamEs.close(); } catch {}
+      state.modalStreamEs = null;
+    }
+    state.modalStreamJobId = null;
+    $('jobStreamModal').classList.add('hidden');
+  }
+
+  function setModalBadge(status) {
+    $('jsmStatusBadge').outerHTML = formatStatusBadgeHtml(status).replace('<span ', '<span id="jsmStatusBadge" ');
+  }
+
+  function renderJobModalSnapshot(job) {
+    $('jsmTitle').textContent = `${job.hostname || job.machine_id || 'Job'} · ${job.kind || 'job'}`;
+    $('jsmCmd').textContent = job.command || '';
+    setModalBadge(job.status);
+    const parts = [];
+    if (job.exit_code != null) parts.push(`exit=${job.exit_code}`);
+    if (job.duration_ms != null) parts.push(`${job.duration_ms}ms`);
+    $('jsmMeta').textContent = parts.join(' · ');
+    if (job.error) {
+      $('jsmError').textContent = `ERROR: ${job.error}`;
+      $('jsmError').classList.remove('hidden');
+    } else {
+      $('jsmError').classList.add('hidden');
+    }
+    const outEl = $('jsmOutput');
+    outEl.innerHTML = '';
+    const autoScroll = $('jsmAutoScroll').checked;
+    if (job.stdout) appendStreamChunk(outEl, 'stdout', job.stdout, autoScroll);
+    if (job.stderr) appendStreamChunk(outEl, 'stderr', (job.stdout ? '\n' : '') + job.stderr, autoScroll);
+    if (!job.stdout && !job.stderr && !job.error && !isActive(job)) {
+      outEl.innerHTML = '<span class="dim">(no output)</span>';
+    }
+  }
+
+  function openJobStreamModal(jobId, hintHost = '', hintCmd = '') {
+    closeJobStreamModal();
+    state.modalStreamJobId = jobId;
+    $('jsmTitle').textContent = hintHost ? `${hintHost} · Live Output` : `Job ${jobId}`;
+    $('jsmCmd').textContent = hintCmd || jobId;
+    setModalBadge('running');
+    $('jsmMeta').textContent = '';
+    $('jsmError').classList.add('hidden');
+    $('jsmOutput').innerHTML = '';
+    $('jobStreamModal').classList.remove('hidden');
+
+    let lastSeq = 0;
+    let gotChunks = false;
+    let finished = false;
+
+    const finalize = (job) => {
+      if (finished || state.modalStreamJobId !== jobId) return;
+      finished = true;
+      if (state.modalStreamEs) {
+        try { state.modalStreamEs.close(); } catch {}
+        state.modalStreamEs = null;
+      }
+      $('jsmTitle').textContent = `${job.hostname || job.machine_id || hintHost || 'Job'} · ${job.kind || 'job'}`;
+      if (job.command) $('jsmCmd').textContent = job.command;
+      setModalBadge(job.status);
+      const parts = [];
+      if (job.exit_code != null) parts.push(`exit=${job.exit_code}`);
+      if (job.duration_ms != null) parts.push(`${job.duration_ms}ms`);
+      $('jsmMeta').textContent = parts.join(' · ');
+      if (job.error) {
+        $('jsmError').textContent = `ERROR: ${job.error}`;
+        $('jsmError').classList.remove('hidden');
+      }
+      if (!gotChunks) {
+        renderJobModalSnapshot(job);
+      }
+      if (state.tab === 'jobs') loadGlobalJobs();
+      if (state.selectedId && state.drawerTab === 'jobs') loadMachineDetail(state.selectedId, true);
+    };
+
+    const url = `/api/admin/jobs/${encodeURIComponent(jobId)}/stream?token=${encodeURIComponent(state.token)}`;
+    const es = new EventSource(url);
+    state.modalStreamEs = es;
+
+    es.onmessage = (ev) => {
+      if (state.modalStreamJobId !== jobId) return;
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === 'output') {
+          if (msg.seq != null && msg.seq <= lastSeq) return;
+          if (msg.seq != null) lastSeq = msg.seq;
+          if (!gotChunks) {
+            $('jsmOutput').innerHTML = '';
+            setModalBadge('running');
+          }
+          gotChunks = true;
+          appendStreamChunk($('jsmOutput'), msg.stream || 'stdout', msg.chunk || '', $('jsmAutoScroll').checked);
+        } else if (msg.event === 'completed' && msg.job) {
+          finalize(msg.job);
+        }
+      } catch {}
+    };
+
+    es.onerror = () => {
+      if (finished || state.modalStreamJobId !== jobId) return;
+      setTimeout(async () => {
+        if (finished || state.modalStreamJobId !== jobId) return;
+        try {
+          const snap = await api(`/api/admin/jobs/${encodeURIComponent(jobId)}`);
+          if (snap && !isActive(snap)) {
+            finalize(snap);
+          }
+        } catch {}
+      }, 450);
+    };
+
+    // Fetch metadata / fast-completion snapshot
+    api(`/api/admin/jobs/${encodeURIComponent(jobId)}`).then((snap) => {
+      if (!snap || state.modalStreamJobId !== jobId) return;
+      $('jsmTitle').textContent = `${snap.hostname || snap.machine_id || hintHost || 'Job'} · ${snap.kind || 'job'}`;
+      if (snap.command) $('jsmCmd').textContent = snap.command;
+      if (!isActive(snap)) {
+        finalize(snap);
+      } else if (isWaiting(snap) && !gotChunks) {
+        setModalBadge('queued');
+        $('jsmOutput').innerHTML = WAITING_NOTE;
+      }
+    }).catch(() => {});
+  }
+
+  // --- Self-Contained ANSI/VT Terminal Widget ---
+
+  const ANSI_FG = ['#1e293b', '#f87171', '#34d399', '#fbbf24', '#60a5fa', '#c084fc', '#22d3ee', '#e5e7eb'];
+  const ANSI_FG_BRIGHT = ['#64748b', '#fca5a5', '#6ee7b7', '#fde68a', '#93c5fd', '#d8b4fe', '#67e8f9', '#ffffff'];
+  const ANSI_BG = ['#0f172a', '#991b1b', '#065f46', '#92400e', '#1e40af', '#6b21a8', '#155e75', '#cbd5e1'];
+  const ANSI_BG_BRIGHT = ['#334155', '#dc2626', '#059669', '#d97706', '#2563eb', '#9333ea', '#0891b2', '#f8fafc'];
+
+  function ansi256Color(n) {
+    const idx = Math.max(0, Math.min(255, n | 0));
+    if (idx < 8) return ANSI_FG[idx];
+    if (idx < 16) return ANSI_FG_BRIGHT[idx - 8];
+    if (idx < 232) {
+      const c = idx - 16;
+      const r = Math.floor(c / 36);
+      const g = Math.floor((c % 36) / 6);
+      const b = c % 6;
+      const toHex = (v) => (v === 0 ? 0 : 55 + v * 40);
+      return `rgb(${toHex(r)},${toHex(g)},${toHex(b)})`;
+    }
+    const gray = 8 + (idx - 232) * 10;
+    return `rgb(${gray},${gray},${gray})`;
+  }
+
+  const term = {
+    ws: null,
+    machineId: null,
+    connected: false,
+    connecting: false,
+    decoder: null,
+    cols: 80,
+    rows: 24,
+    cx: 0,
+    cy: 0,
+    grid: [],
+    scrollback: [],
+    maxScrollback: 1500,
+    parseState: 'normal',
+    csiBuf: '',
+    style: { fg: null, bg: null, bold: false, dim: false, ul: false, rev: false },
+    renderScheduled: false,
+    resizeTimer: null,
+
+    blankCell() {
+      return { ch: ' ', fg: null, bg: null, bold: false, dim: false, ul: false, rev: false };
+    },
+    blankRow(cols) {
+      const row = new Array(cols);
+      for (let i = 0; i < cols; i++) row[i] = this.blankCell();
+      return row;
+    },
+    initGrid(cols, rows) {
+      this.cols = cols;
+      this.rows = rows;
+      this.grid = [];
+      for (let r = 0; r < rows; r++) this.grid.push(this.blankRow(cols));
+      this.cx = 0;
+      this.cy = 0;
+    },
+    resetBuffer() {
+      this.scrollback = [];
+      this.parseState = 'normal';
+      this.csiBuf = '';
+      this.style = { fg: null, bg: null, bold: false, dim: false, ul: false, rev: false };
+      this.initGrid(this.cols, this.rows);
+      this.renderNow();
+    },
+    resizeGrid(newCols, newRows) {
+      if (newCols === this.cols && newRows === this.rows && this.grid.length === newRows) return;
+      const oldGrid = this.grid;
+      const next = [];
+      for (let r = 0; r < newRows; r++) {
+        const row = this.blankRow(newCols);
+        if (oldGrid[r]) {
+          const copyLen = Math.min(oldGrid[r].length, newCols);
+          for (let c = 0; c < copyLen; c++) row[c] = oldGrid[r][c];
+        }
+        next.push(row);
+      }
+      this.cols = newCols;
+      this.rows = newRows;
+      this.grid = next;
+      this.cx = Math.min(this.cx, Math.max(0, newCols - 1));
+      this.cy = Math.min(this.cy, Math.max(0, newRows - 1));
+      $('termDims').textContent = `${newCols}x${newRows}`;
+      this.scheduleRender();
+    },
+    rowToHtml(row, cursorCol = -1) {
+      let end = row.length - 1;
+      while (end >= 0 && end !== cursorCol) {
+        const cell = row[end];
+        if (cell.ch !== ' ' || cell.bg !== null || cell.rev || cell.ul) break;
+        end--;
+      }
+      if (cursorCol > end) end = cursorCol;
+      if (end < 0) return '<div class="term-line"> </div>';
+      let html = '<div class="term-line">';
+      let i = 0;
+      while (i <= end) {
+        const cell = row[i] || this.blankCell();
+        const isCur = i === cursorCol;
+        const fg = cell.rev ? (cell.bg || '#050912') : cell.fg;
+        const bg = cell.rev ? (cell.fg || '#e5e7eb') : cell.bg;
+        const key = `${isCur ? 1 : 0}|${fg || ''}|${bg || ''}|${cell.bold ? 1 : 0}|${cell.dim ? 1 : 0}|${cell.ul ? 1 : 0}`;
+        let txt = cell.ch || ' ';
+        let j = i + 1;
+        if (!isCur) {
+          while (j <= end && j !== cursorCol) {
+            const c2 = row[j] || this.blankCell();
+            const fg2 = c2.rev ? (c2.bg || '#050912') : c2.fg;
+            const bg2 = c2.rev ? (c2.fg || '#e5e7eb') : c2.bg;
+            const key2 = `0|${fg2 || ''}|${bg2 || ''}|${c2.bold ? 1 : 0}|${c2.dim ? 1 : 0}|${c2.ul ? 1 : 0}`;
+            if (key2 !== key) break;
+            txt += c2.ch || ' ';
+            j++;
+          }
+        }
+        const safe = esc(txt);
+        if (isCur) {
+          html += `<span class="term-cursor">${safe}</span>`;
+        } else if (fg || bg || cell.bold || cell.dim || cell.ul) {
+          const css = [];
+          if (fg) css.push(`color:${fg}`);
+          if (bg) css.push(`background:${bg}`);
+          if (cell.bold) css.push('font-weight:700');
+          if (cell.dim) css.push('opacity:0.65');
+          if (cell.ul) css.push('text-decoration:underline');
+          html += `<span style="${css.join(';')}">${safe}</span>`;
+        } else {
+          html += safe;
+        }
+        i = j;
+      }
+      html += '</div>';
+      return html;
+    },
+    lineFeed() {
+      if (this.cy >= this.rows - 1) {
+        const shifted = this.grid.shift();
+        this.scrollback.push(this.rowToHtml(shifted, -1));
+        if (this.scrollback.length > this.maxScrollback) {
+          this.scrollback.splice(0, this.scrollback.length - this.maxScrollback);
+        }
+        this.grid.push(this.blankRow(this.cols));
+      } else {
+        this.cy++;
+      }
+    },
+    writeText(text) {
+      if (!this.grid.length) this.initGrid(this.cols, this.rows);
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const code = text.charCodeAt(i);
+
+        if (this.parseState === 'normal') {
+          if (code === 0x1b) {
+            this.parseState = 'esc';
+          } else if (ch === '\r') {
+            this.cx = 0;
+          } else if (ch === '\n') {
+            this.lineFeed();
+          } else if (ch === '\b') {
+            if (this.cx > 0) this.cx--;
+          } else if (ch === '\t') {
+            this.cx = Math.min(this.cols - 1, (Math.floor(this.cx / 8) + 1) * 8);
+          } else if (code < 0x20 || code === 0x7f) {
+            // ignore BEL and other non-printable C0 controls
+          } else {
+            if (this.cx >= this.cols) {
+              this.cx = 0;
+              this.lineFeed();
+            }
+            const st = this.style;
+            this.grid[this.cy][this.cx] = {
+              ch, fg: st.fg, bg: st.bg, bold: st.bold, dim: st.dim, ul: st.ul, rev: st.rev
+            };
+            this.cx++;
+          }
+        } else if (this.parseState === 'esc') {
+          if (ch === '[') {
+            this.parseState = 'csi';
+            this.csiBuf = '';
+          } else if (ch === ']') {
+            this.parseState = 'osc';
+          } else if (ch === '(' || ch === ')' || ch === '*' || ch === '+') {
+            this.parseState = 'charset';
+          } else if (ch === 'M') {
+            if (this.cy > 0) this.cy--;
+            else {
+              this.grid.pop();
+              this.grid.unshift(this.blankRow(this.cols));
+            }
+            this.parseState = 'normal';
+          } else if (ch === 'c') {
+            this.resetBuffer();
+            this.parseState = 'normal';
+          } else {
+            this.parseState = 'normal';
+          }
+        } else if (this.parseState === 'charset') {
+          this.parseState = 'normal';
+        } else if (this.parseState === 'osc') {
+          if (code === 0x07) this.parseState = 'normal';
+          else if (code === 0x1b) this.parseState = 'osc_esc';
+        } else if (this.parseState === 'osc_esc') {
+          if (ch === '\\') this.parseState = 'normal';
+          else if (code !== 0x1b) this.parseState = 'osc';
+        } else if (this.parseState === 'csi') {
+          if (code >= 0x40 && code <= 0x7e) {
+            this.handleCsi(this.csiBuf, ch);
+            this.parseState = 'normal';
+            this.csiBuf = '';
+          } else {
+            if (this.csiBuf.length < 64) this.csiBuf += ch;
+          }
+        }
+      }
+      this.scheduleRender();
+    },
+    handleCsi(buf, cmd) {
+      // Strip DEC private modes (?..h/l) and secondary DA (>..)
+      if (buf.startsWith('?') || buf.startsWith('>') || buf.startsWith('!')) {
+        return;
+      }
+      const rawParams = buf ? buf.split(';') : [];
+      const params = rawParams.map(s => {
+        const n = parseInt(s, 10);
+        return isNaN(n) ? 0 : n;
+      });
+      const p0 = params[0] || 0;
+      const p1 = params[1] || 0;
+
+      if (cmd === 'm') {
+        const list = params.length ? params : [0];
+        for (let i = 0; i < list.length; i++) {
+          const v = list[i];
+          if (v === 0) {
+            this.style = { fg: null, bg: null, bold: false, dim: false, ul: false, rev: false };
+          } else if (v === 1) this.style.bold = true;
+          else if (v === 2) this.style.dim = true;
+          else if (v === 4) this.style.ul = true;
+          else if (v === 7) this.style.rev = true;
+          else if (v === 22) { this.style.bold = false; this.style.dim = false; }
+          else if (v === 24) this.style.ul = false;
+          else if (v === 27) this.style.rev = false;
+          else if (v >= 30 && v <= 37) this.style.fg = ANSI_FG[v - 30];
+          else if (v === 39) this.style.fg = null;
+          else if (v >= 90 && v <= 97) this.style.fg = ANSI_FG_BRIGHT[v - 90];
+          else if (v >= 40 && v <= 47) this.style.bg = ANSI_BG[v - 40];
+          else if (v === 49) this.style.bg = null;
+          else if (v >= 100 && v <= 107) this.style.bg = ANSI_BG_BRIGHT[v - 100];
+          else if (v === 38 || v === 48) {
+            const isFg = v === 38;
+            if (list[i + 1] === 5 && list[i + 2] != null) {
+              const col = ansi256Color(list[i + 2]);
+              if (isFg) this.style.fg = col; else this.style.bg = col;
+              i += 2;
+            } else if (list[i + 1] === 2 && list[i + 4] != null) {
+              const r = Math.max(0, Math.min(255, list[i + 2] | 0));
+              const g = Math.max(0, Math.min(255, list[i + 3] | 0));
+              const b = Math.max(0, Math.min(255, list[i + 4] | 0));
+              const col = `rgb(${r},${g},${b})`;
+              if (isFg) this.style.fg = col; else this.style.bg = col;
+              i += 4;
+            }
+          }
+        }
+      } else if (cmd === 'A') {
+        this.cy = Math.max(0, this.cy - (p0 || 1));
+      } else if (cmd === 'B') {
+        this.cy = Math.min(this.rows - 1, this.cy + (p0 || 1));
+      } else if (cmd === 'C') {
+        this.cx = Math.min(this.cols - 1, this.cx + (p0 || 1));
+      } else if (cmd === 'D') {
+        this.cx = Math.max(0, this.cx - (p0 || 1));
+      } else if (cmd === 'E') {
+        this.cy = Math.min(this.rows - 1, this.cy + (p0 || 1));
+        this.cx = 0;
+      } else if (cmd === 'F') {
+        this.cy = Math.max(0, this.cy - (p0 || 1));
+        this.cx = 0;
+      } else if (cmd === 'G') {
+        this.cx = Math.max(0, Math.min(this.cols - 1, (p0 || 1) - 1));
+      } else if (cmd === 'H' || cmd === 'f') {
+        this.cy = Math.max(0, Math.min(this.rows - 1, (p0 || 1) - 1));
+        this.cx = Math.max(0, Math.min(this.cols - 1, (p1 || 1) - 1));
+      } else if (cmd === 'J') {
+        if (p0 === 2 || p0 === 3) {
+          for (let r = 0; r < this.rows; r++) this.grid[r] = this.blankRow(this.cols);
+          if (p0 === 3) this.scrollback = [];
+        } else if (p0 === 1) {
+          for (let r = 0; r < this.cy; r++) this.grid[r] = this.blankRow(this.cols);
+          for (let c = 0; c <= this.cx && c < this.cols; c++) this.grid[this.cy][c] = this.blankCell();
+        } else {
+          for (let c = this.cx; c < this.cols; c++) this.grid[this.cy][c] = this.blankCell();
+          for (let r = this.cy + 1; r < this.rows; r++) this.grid[r] = this.blankRow(this.cols);
+        }
+      } else if (cmd === 'K') {
+        const row = this.grid[this.cy];
+        if (!row) return;
+        if (p0 === 2) {
+          this.grid[this.cy] = this.blankRow(this.cols);
+        } else if (p0 === 1) {
+          for (let c = 0; c <= this.cx && c < this.cols; c++) row[c] = this.blankCell();
+        } else {
+          for (let c = this.cx; c < this.cols; c++) row[c] = this.blankCell();
+        }
+      } else if (cmd === 'P') {
+        const n = Math.max(1, p0);
+        const row = this.grid[this.cy];
+        if (row) {
+          row.splice(this.cx, n);
+          while (row.length < this.cols) row.push(this.blankCell());
+        }
+      } else if (cmd === '@') {
+        const n = Math.max(1, p0);
+        const row = this.grid[this.cy];
+        if (row) {
+          for (let k = 0; k < n; k++) row.splice(this.cx, 0, this.blankCell());
+          row.length = this.cols;
+        }
+      } else if (cmd === 'X') {
+        const n = Math.max(1, p0);
+        const row = this.grid[this.cy];
+        if (row) {
+          for (let c = this.cx; c < Math.min(this.cols, this.cx + n); c++) row[c] = this.blankCell();
+        }
+      } else if (cmd === 'L') {
+        const n = Math.min(this.rows - this.cy, Math.max(1, p0));
+        for (let k = 0; k < n; k++) {
+          this.grid.pop();
+          this.grid.splice(this.cy, 0, this.blankRow(this.cols));
+        }
+      } else if (cmd === 'M') {
+        const n = Math.min(this.rows - this.cy, Math.max(1, p0));
+        this.grid.splice(this.cy, n);
+        for (let k = 0; k < n; k++) this.grid.push(this.blankRow(this.cols));
+      }
+    },
+    scheduleRender() {
+      if (this.renderScheduled) return;
+      this.renderScheduled = true;
+      requestAnimationFrame(() => {
+        this.renderScheduled = false;
+        this.renderNow();
+      });
+    },
+    renderNow() {
+      const screen = $('termScreen');
+      if (!screen) return;
+      let lastNonEmpty = this.cy;
+      for (let r = this.rows - 1; r > lastNonEmpty; r--) {
+        const row = this.grid[r];
+        if (row && row.some(c => c.ch !== ' ' || c.bg !== null || c.rev)) {
+          lastNonEmpty = r;
+          break;
+        }
+      }
+      const parts = this.scrollback.slice();
+      for (let r = 0; r <= lastNonEmpty && r < this.grid.length; r++) {
+        parts.push(this.rowToHtml(this.grid[r], (this.connected && r === this.cy) ? this.cx : -1));
+      }
+      screen.innerHTML = parts.join('');
+      screen.scrollTop = screen.scrollHeight;
+    },
+    setStatus(mode, text) {
+      const badge = $('termStatusBadge');
+      if (!badge) return;
+      if (mode === 'connected') {
+        badge.className = 'badge green';
+        badge.innerHTML = `<span class="dot on" style="margin:0"></span>${esc(text || 'Connected')}`;
+      } else if (mode === 'connecting') {
+        badge.className = 'badge amber';
+        badge.innerHTML = `<span class="dot amber" style="margin:0"></span>${esc(text || 'Connecting...')}`;
+      } else if (mode === 'error') {
+        badge.className = 'badge red';
+        badge.innerHTML = `<span class="dot off" style="margin:0"></span>${esc(text || 'Error')}`;
+      } else {
+        badge.className = 'badge';
+        badge.innerHTML = `<span class="dot off" style="margin:0"></span>${esc(text || 'Disconnected')}`;
+      }
+      $('btnTermConnect').textContent = this.connected ? 'Reconnect' : 'Connect';
+      $('btnTermDisconnect').disabled = !(this.connected || this.connecting);
+      $('btnTermCtrlC').disabled = !this.connected;
+    },
+    measure(sendIfConnected = true) {
+      const screen = $('termScreen');
+      if (!screen || $('drawerTerminalPane').classList.contains('hidden')) return { cols: this.cols, rows: this.rows };
+      const probe = document.createElement('span');
+      probe.className = 'term-probe';
+      probe.textContent = 'MMMMMMMMMM';
+      document.body.appendChild(probe);
+      const rect = probe.getBoundingClientRect();
+      probe.remove();
+      const charW = (rect.width / 10) || 7.8;
+      const lineH = rect.height || 18;
+      const cs = getComputedStyle(screen);
+      const innerW = screen.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0) - 6;
+      const innerH = screen.clientHeight - parseFloat(cs.paddingTop || 0) - parseFloat(cs.paddingBottom || 0) - 4;
+      const cols = Math.max(40, Math.min(220, Math.floor(innerW / charW)));
+      const rows = Math.max(12, Math.min(60, Math.floor(innerH / lineH)));
+      const changed = cols !== this.cols || rows !== this.rows;
+      this.resizeGrid(cols, rows);
+      if (changed && sendIfConnected && this.connected && this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(JSON.stringify({ type: 'resize', cols, rows }));
+      }
+      return { cols, rows };
+    },
+    connect() {
+      if (!state.selectedId) return;
+      this.disconnect(false);
+      this.machineId = state.selectedId;
+      this.decoder = new TextDecoder('utf-8');
+      this.resetBuffer();
+      const dims = this.measure(false);
+      const shell = $('termShellSelect').value;
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${proto}//${location.host}/api/admin/machines/${encodeURIComponent(state.selectedId)}/shell?token=${encodeURIComponent(state.token)}`;
+
+      this.connecting = true;
+      this.connected = false;
+      this.setStatus('connecting', 'Connecting...');
+      this.writeText(`\x1b[90m[Connecting to ${shell} (${dims.cols}x${dims.rows})...]\x1b[0m\r\n`);
+
+      let ws;
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch (e) {
+        this.connecting = false;
+        this.setStatus('error', 'Failed');
+        this.writeText(`\x1b[31m[WebSocket error: ${e.message}]\x1b[0m\r\n`);
+        return;
+      }
+      this.ws = ws;
+
+      ws.onopen = () => {
+        if (this.ws !== ws) return;
+        this.connecting = false;
+        this.connected = true;
+        this.setStatus('connected', 'Connected');
+        ws.send(JSON.stringify({ type: 'open', cols: this.cols, rows: this.rows, shell }));
+        $('termScreen').focus();
+      };
+
+      ws.onmessage = (ev) => {
+        if (this.ws !== ws) return;
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'data' && msg.data_b64) {
+            const bytes = base64ToUint8Array(msg.data_b64);
+            const txt = this.decoder.decode(bytes, { stream: true });
+            if (txt) this.writeText(txt);
+          } else if (msg.type === 'error') {
+            this.writeText(`\r\n\x1b[31m[Error: ${msg.message || 'Unknown error'}]\x1b[0m\r\n`);
+            this.setStatus('error', 'Error');
+          } else if (msg.type === 'close') {
+            const info = [
+              msg.exit_code != null ? `exit=${msg.exit_code}` : '',
+              msg.reason || ''
+            ].filter(Boolean).join(', ');
+            this.writeText(`\r\n\x1b[90m[Session closed${info ? ': ' + info : ''}]\x1b[0m\r\n`);
+            this.connected = false;
+            this.connecting = false;
+            this.setStatus('disconnected', 'Disconnected');
+          }
+        } catch {}
+      };
+
+      ws.onerror = () => {
+        if (this.ws !== ws) return;
+        this.setStatus('error', 'Connection error');
+      };
+
+      ws.onclose = () => {
+        if (this.ws !== ws) return;
+        const wasLive = this.connected || this.connecting;
+        this.ws = null;
+        this.connected = false;
+        this.connecting = false;
+        if (wasLive) {
+          this.writeText(`\r\n\x1b[90m[Disconnected]\x1b[0m\r\n`);
+        }
+        this.setStatus('disconnected', 'Disconnected');
+        this.renderNow();
+      };
+    },
+    disconnect(silent = false) {
+      const ws = this.ws;
+      this.ws = null;
+      this.connected = false;
+      this.connecting = false;
+      if (ws) {
+        try {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'close', exit_code: null, reason: 'user closed' }));
+          }
+          ws.close();
+        } catch {}
+      }
+      if (!silent) {
+        this.writeText(`\r\n\x1b[90m[Disconnected by user]\x1b[0m\r\n`);
+      }
+      this.setStatus('disconnected', 'Disconnected');
+      this.renderNow();
+    },
+    sendData(str) {
+      if (!this.connected || !this.ws || this.ws.readyState !== WebSocket.OPEN || !str) return;
+      this.ws.send(JSON.stringify({ type: 'data', data_b64: base64Utf8(str) }));
+    },
+    resetForMachine() {
+      this.disconnect(true);
+      this.machineId = null;
+      this.resetBuffer();
+    },
+  };
+
+  function showTokenModal(errMsg = '') {
+    $('tokenInput').value = state.token || '';
+    if (errMsg) {
+      $('tokenErr').textContent = errMsg;
+      $('tokenErr').classList.remove('hidden');
+    } else {
+      $('tokenErr').classList.add('hidden');
+    }
+    $('tokenModal').classList.remove('hidden');
+    setTimeout(() => $('tokenInput').focus(), 40);
+  }
+
+  function hideTokenModal() {
+    $('tokenModal').classList.add('hidden');
+  }
+
+  async function api(path, opts = {}) {
+    if (!state.token) {
+      showTokenModal();
+      throw new Error('Authentication required');
+    }
+    const headers = Object.assign({}, opts.headers || {}, {
+      'Authorization': `Bearer ${state.token}`
+    });
+    if (opts.json !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const resp = await fetch(path, {
+      method: opts.method || 'GET',
+      headers,
+      body: opts.json !== undefined ? JSON.stringify(opts.json) : opts.body,
+    });
+    if (resp.status === 401) {
+      showTokenModal('Token rejected (HTTP 401). Please enter a valid admin token.');
+      throw new Error('Unauthorized');
+    }
+    if (!resp.ok) {
+      const txt = await resp.text();
+      throw new Error(txt || `HTTP ${resp.status}`);
+    }
+    if (resp.status === 204) return null;
+    if (opts.text) return resp.text();
+    return resp.json();
+  }
+
+  // --- Data Loading ---
+
+  async function refreshAll(silent = false) {
+    if (!state.token) {
+      showTokenModal();
+      return;
+    }
+    try {
+      const [info, machines] = await Promise.all([
+        api('/api/admin/info'),
+        api('/api/admin/machines'),
+        loadHealth(),
+      ]);
+      state.info = info;
+      state.machines = machines;
+      renderHeader();
+      renderFleet();
+      if (state.tab === 'actions') {
+        loadEnrollmentPanel();
+      } else if (state.tab === 'jobs') {
+        loadGlobalJobs();
+      }
+      if (state.selectedId) {
+        loadMachineDetail(state.selectedId, true);
+      }
+    } catch (e) {
+      if (!silent && e.message !== 'Unauthorized' && e.message !== 'Authentication required') {
+        toast(`Refresh failed: ${e.message}`, 'err');
+      }
+    }
+  }
+
+  function renderHeader() {
+    const info = state.info;
+    if (!info) return;
+    $('hdrVersion').textContent = `v${info.server_version}`;
+    $('hdrCounts').textContent = `${info.online_machines} / ${info.total_machines} online`;
+    $('hdrCounts').className = info.online_machines > 0 ? 'badge green' : 'badge';
+
+    const dlBase = (info.public_download_base_url || window.location.origin).replace(/\/$/, '');
+    $('shareInstallUrl').textContent = `${dlBase}/install`;
+    $('discordOneLiner').textContent = `irm ${dlBase}/install.ps1 | iex`;
+    $('linuxOneLiner').textContent = `curl -fsSL ${dlBase}/install.sh | sudo bash`;
+    $('infoTlsSha').textContent = info.tls_cert_sha256 || '-';
+    $('infoPollSecs').textContent = info.profile_poll_secs > 0
+      ? `Every ${info.profile_poll_secs}s`
+      : 'Disabled';
+  }
+
+  function renderFleetScope() {
+    const sel = $('fleetScopeGroup');
+    const current = sel.value;
+    // Keep a selected group that has since disappeared: falling back to "All" would widen the target.
+    const groups = [...new Set(state.machines.map(m => m.group).concat(current).filter(Boolean))].sort();
+    sel.innerHTML = '<option value="">All groups</option>' +
+      groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+    sel.value = current;
+    const os = $('fleetScopeOs').value;
+    const n = state.machines.filter(m => (!current || m.group === current) && (!os || m.os === os)).length;
+    const target = singleOs();
+    $('fleetPresets').classList.toggle('hidden', target !== 'windows');
+    $('fleetScript').placeholder = target === 'windows'
+      ? 'Enter a PowerShell command or script. For Linux machines, set OS to Linux above and use bash.'
+      : 'Enter a bash command or script. It runs as root.';
+    $('btnFleetExec').textContent = `Run on Online ${osName(target)} Machines`;
+    $('fleetScopeNote').textContent = `${n} of ${state.machines.length} machines selected. Unsupported ones are skipped.`;
+  }
+
+  // Add the selected group and OS to a fleet endpoint's path.
+  function scopedFleetPath(path, params = {}) {
+    const qs = new URLSearchParams(params);
+    if ($('fleetScopeGroup').value) qs.set('group', $('fleetScopeGroup').value);
+    if ($('fleetScopeOs').value) qs.set('os', $('fleetScopeOs').value);
+    const s = qs.toString();
+    return s ? `${path}?${s}` : path;
+  }
+
+  function scopeText() {
+    const group = $('fleetScopeGroup').value;
+    const os = $('fleetScopeOs').value;
+    return `${group ? `group "${group}"` : 'ALL groups'}${os ? `, ${osName(os)} only` : ''}`;
+  }
+
+  function fleetSummary(resp) {
+    return `${resp.succeeded} succeeded, ${resp.queued ? `${resp.queued} waiting, ` : ''}${resp.failed} failed, ${resp.skipped} skipped`;
+  }
+
+  function renderFleet() {
+    const ms = state.machines;
+    renderFleetScope();
+    const online = ms.filter(m => m.online).length;
+    const offline = ms.length - online;
+    const pending = ms.filter(m => m.pending_reboot || m.desired_hostname).length;
+    const sshUp = ms.filter(m => m.ssh_running === true).length;
+
+    $('kpiOnline').textContent = online;
+    $('kpiTotal').textContent = `${ms.length} total enrolled`;
+    $('kpiOffline').textContent = offline;
+    $('kpiPending').textContent = pending;
+    $('kpiSsh').textContent = sshUp;
+
+    const q = ($('fleetFilter').value || '').trim().toLowerCase();
+    const filtered = ms.filter(m => {
+      if (!q) return true;
+      const hay = [
+        m.hostname, m.desired_hostname, m.label, m.lan_ip,
+        m.tailscale_ip, m.logged_in_user, m.cpu_summary, m.gpu_summary, osName(m.os), m.group
+      ].filter(Boolean).join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    const tbody = $('fleetTbody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:30px">
+        ${ms.length === 0 ? 'No machines enrolled yet. Open "Fleet Actions &amp; Enrollment" to grab the Discord installer.' : 'No machines match filter.'}
+      </td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(m => {
+      const statusBadge = m.online
+        ? `<span class="badge green"><span class="dot on" style="margin:0"></span>online</span>`
+        : `<span class="badge"><span class="dot off" style="margin:0"></span>offline</span>` + (!supports(m, 'wake') ? '' : `<button class="sm wake-btn" data-wake-mid="${esc(m.machine_id)}" title="${m.mac_address ? `Wake-on-LAN (${esc(m.mac_address)})` : 'Send Wake-on-LAN magic packet'}">&#9889; Wake</button>`);
+      const renameBadge = m.desired_hostname
+        ? `<div style="margin-top:3px"><span class="badge amber">&rarr; ${esc(m.desired_hostname)}</span></div>`
+        : '';
+      const rebootBadge = m.pending_reboot
+        ? `<div style="margin-top:3px"><span class="badge amber">reboot pending</span></div>`
+        : '';
+      const ips = [
+        m.lan_ip ? `<span class="copy-chip" data-copy="${esc(m.lan_ip)}" title="Click to copy LAN IP">LAN ${esc(m.lan_ip)}</span>` : '',
+        m.tailscale_ip ? `<span class="copy-chip" data-copy="${esc(m.tailscale_ip)}" title="Click to copy Tailscale IP">TS ${esc(m.tailscale_ip)}</span>` : '',
+      ].filter(Boolean).join('<br>') || '<span class="dim">-</span>';
+
+      const hwParts = [];
+      if (m.cpu_summary) hwParts.push(esc(shortCpu(m.cpu_summary)));
+      if (m.gpu_summary) hwParts.push(`<span class="dim">${esc(m.gpu_summary)}</span>`);
+      const memDisk = [];
+      if (m.memory_total_mb) memDisk.push(fmtRam(m.memory_total_mb));
+      if (m.disk_free_gb != null && m.disk_total_gb != null) {
+        memDisk.push(`${m.disk_free_gb}/${m.disk_total_gb} GB free`);
+      }
+      if (memDisk.length) hwParts.push(`<span class="mono dim">${esc(memDisk.join(' · '))}</span>`);
+      const hwHtml = hwParts.length ? hwParts.join('<br>') : '<span class="dim">-</span>';
+
+      const sshHtml = m.ssh_running === true
+        ? '<span class="badge green">up</span>'
+        : m.ssh_running === false
+          ? '<span class="badge red">down</span>'
+          : '<span class="dim">-</span>';
+
+      return `<tr class="clickable" data-mid="${esc(m.machine_id)}">
+        <td>${statusBadge}</td>
+        <td>
+          <strong class="mono" style="font-size:13px">${esc(m.hostname)}</strong>
+          ${renameBadge}${rebootBadge}
+          <div style="margin-top:3px">${healthBadge(m)}</div>
+        </td>
+        <td>
+          <span>${m.label ? esc(m.label) : '<span class="dim">unlabeled</span>'}</span>
+          <button class="sm ghost inline-edit-btn" data-edit-label="${esc(m.machine_id)}" title="Edit room label">&#9998;</button>
+        </td>
+        <td>
+          <span>${esc(osName(m.os))}</span>
+          <div>
+            ${m.group ? `<span class="badge">${esc(m.group)}</span>` : '<span class="dim">no group</span>'}
+            <button class="sm ghost inline-edit-btn" data-edit-group="${esc(m.machine_id)}" title="Edit group">&#9998;</button>
+          </div>
+        </td>
+        <td>${ips}</td>
+        <td>${hwHtml}</td>
+        <td class="mono">${esc(m.logged_in_user || '-')}</td>
+        <td>${sshHtml}</td>
+        <td class="mono dim">${esc(m.agent_version || '-')}</td>
+        <td title="${esc(m.last_seen_at || '')}">
+          <span>${fmtRelTime(m.last_seen_at)}</span>
+          ${m.uptime_secs != null ? `<div class="dim">up ${fmtUptime(m.uptime_secs)}</div>` : ''}
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function editLabelPrompt(machineId) {
+    const m = state.machines.find(x => x.machine_id === machineId) || (state.detail && state.detail.summary);
+    const current = (m && m.label) || '';
+    const next = prompt(`Room / owner label for ${(m && m.hostname) || machineId} (leave blank to clear):`, current);
+    if (next === null) return;
+    try {
+      await api(`/api/admin/machines/${encodeURIComponent(machineId)}/label`, {
+        method: 'PATCH',
+        json: { label: next.trim() || null },
+      });
+      toast('Updated room label & regenerated SSH config');
+      await refreshAll(true);
+    } catch (e) {
+      toast(`Failed to update label: ${e.message}`, 'err');
+    }
+  }
+
+  async function editGroupPrompt(machineId) {
+    const m = state.machines.find(x => x.machine_id === machineId) || (state.detail && state.detail.summary);
+    const next = prompt(`Group for ${(m && m.hostname) || machineId}. One per machine; leave blank for none:`, (m && m.group) || '');
+    if (next === null) return;
+    try {
+      const res = await api(`/api/admin/machines/${encodeURIComponent(machineId)}/group`, {
+        method: 'PATCH',
+        json: { group: next.trim() || null },
+      });
+      toast(res.group ? `${res.hostname} is now in group "${res.group}"` : `${res.hostname} has no group`);
+      await refreshAll(true);
+    } catch (e) {
+      toast(`Failed to update group: ${e.message}`, 'err');
+    }
+  }
+
+  async function wakeMachine(machineId, btnEl = null) {
+    if (btnEl) btnEl.disabled = true;
+    try {
+      const res = await api(`/api/admin/machines/${encodeURIComponent(machineId)}/wake`, {
+        method: 'POST',
+        json: {},
+      });
+      const mac = res.mac_address ? ` (${res.mac_address})` : '';
+      const targets = res.targets_sent != null ? ` · ${res.targets_sent} target(s)` : '';
+      toast(res.message || `Wake-on-LAN sent to ${res.hostname || machineId}${mac}${targets}`);
+    } catch (e) {
+      toast(`Wake-on-LAN failed: ${e.message}`, 'err');
+    } finally {
+      if (btnEl) btnEl.disabled = false;
+    }
+  }
+
+  // --- Machine Detail Drawer ---
+
+  async function openDrawer(machineId) {
+    if (state.selectedId && state.selectedId !== machineId) {
+      term.resetForMachine();
+      stopActionStream();
+    }
+    state.selectedId = machineId;
+    state.drawerAction = null;
+    $('drawerActionPanel').classList.add('hidden');
+    $('drawerBackdrop').classList.remove('hidden');
+    await loadMachineDetail(machineId, false);
+  }
+
+  function closeDrawer() {
+    stopActionStream();
+    term.resetForMachine();
+    state.selectedId = null;
+    state.detail = null;
+    state.profileHistory = [];
+    $('drawerBackdrop').classList.add('hidden');
+  }
+
+  async function loadMachineDetail(machineId, silent = false) {
+    try {
+      const [detail, history] = await Promise.all([
+        api(`/api/admin/machines/${encodeURIComponent(machineId)}`),
+        api(`/api/admin/machines/${encodeURIComponent(machineId)}/profiles?limit=20`),
+      ]);
+      if (state.selectedId !== machineId) return;
+      state.detail = detail;
+      state.profileHistory = history;
+      renderDrawerHeader();
+      if (silent && (state.drawerTab === 'terminal' || state.drawerTab === 'files')) {
+        return;
+      }
+      renderDrawerBody();
+    } catch (e) {
+      if (!silent) toast(`Failed to load machine detail: ${e.message}`, 'err');
+    }
+  }
+
+  function renderDrawerHeader() {
+    const s = state.detail.summary;
+    $('drwHost').textContent = s.hostname;
+    $('drwOnlineBadge').textContent = s.online ? 'online' : 'offline';
+    $('drwOnlineBadge').className = s.online ? 'badge green' : 'badge';
+
+    if (s.desired_hostname) {
+      $('drwDesiredBadge').textContent = `Pending rename -> ${s.desired_hostname}`;
+      $('drwDesiredBadge').classList.remove('hidden');
+    } else {
+      $('drwDesiredBadge').classList.add('hidden');
+    }
+
+    if (s.pending_reboot) {
+      $('drwRebootBadge').classList.remove('hidden');
+    } else {
+      $('drwRebootBadge').classList.add('hidden');
+    }
+
+    $('drwOsBadge').textContent = osName(s.os);
+    $('btnActExec').textContent = `Run ${scriptLang(s.os)}`;
+    const shells = s.os === 'windows' ? ['powershell.exe', 'cmd.exe'] : ['/bin/bash -l', '/bin/sh'];
+    const shellSel = $('termShellSelect');
+    if (!shells.includes(shellSel.value)) {
+      shellSel.innerHTML = shells.map(x => `<option value="${x}">${x}</option>`).join('');
+    }
+    document.querySelectorAll('.drawer [data-feature]').forEach(el => {
+      el.classList.toggle('hidden', !el.dataset.feature.split(' ').some(f => supports(s, f)));
+    });
+    // The open tab can belong to the previously viewed machine.
+    const openTab = document.querySelector(`.drawer-tab[data-dtab="${state.drawerTab}"]`);
+    if (openTab && openTab.classList.contains('hidden')) {
+      state.drawerTab = 'hardware';
+      document.querySelectorAll('.drawer-tab').forEach(b => b.classList.toggle('active', b.dataset.dtab === 'hardware'));
+    }
+
+    $('drwGroup').textContent = s.group || '(none)';
+    $('drwLabel').textContent = s.label || '(unlabeled)';
+    $('drwMachineId').textContent = s.machine_id;
+  }
+
+  function renderDrawerBody() {
+    const body = $('drawerBody');
+    const termPane = $('drawerTerminalPane');
+    if (state.drawerTab === 'terminal') {
+      body.classList.add('hidden');
+      termPane.classList.remove('hidden');
+      setTimeout(() => {
+        term.measure(false);
+        if (!term.grid.length) term.initGrid(term.cols, term.rows);
+        term.renderNow();
+        $('termScreen').focus();
+      }, 20);
+      return;
+    }
+    termPane.classList.add('hidden');
+    body.classList.remove('hidden');
+
+    if (!state.detail) {
+      body.innerHTML = '<div class="muted">Loading...</div>';
+      return;
+    }
+    const { summary: s, latest_profile: p, recent_jobs: jobs } = state.detail;
+
+    if (state.drawerTab === 'health') {
+      body.innerHTML = healthDetailHtml(s);
+    } else if (state.drawerTab === 'hardware') {
+      if (!p) {
+        body.innerHTML = '<div class="muted">No hardware profile reported yet. Click "Refresh Profile".</div>';
+        return;
+      }
+      const monitorsHtml = (p.monitors && p.monitors.length)
+        ? p.monitors.map(m => `<div class="kv"><div class="kv-k">Monitor</div><div class="kv-v">${esc(m.name)} ${m.resolution ? `<span class="badge mono">${esc(m.resolution)}</span>` : ''}</div></div>`).join('')
+        : '<div class="dim">No monitors reported</div>';
+
+      const gpusHtml = (p.gpus && p.gpus.length)
+        ? p.gpus.map(g => `<div class="kv"><div class="kv-k">GPU</div><div class="kv-v">${esc(g.name)}<div class="dim">${g.vram_mb ? `${Math.round(g.vram_mb/1024*10)/10} GB VRAM` : ''}${g.driver_version ? ` · driver ${esc(g.driver_version)}` : ''}</div></div></div>`).join('')
+        : '<div class="dim">No GPUs reported</div>';
+
+      const disksHtml = (p.disks && p.disks.length)
+        ? p.disks.map(d => {
+            const used = Math.max(0, d.total_gb - d.available_gb);
+            const pct = d.total_gb > 0 ? Math.min(100, Math.round((used / d.total_gb) * 100)) : 0;
+            const cls = pct >= 90 ? 'crit' : pct >= 80 ? 'warn' : '';
+            return `<div class="kv">
+              <div class="kv-k">${esc(d.mount_point)} (${esc(d.file_system || 'disk')})</div>
+              <div class="kv-v">${d.available_gb} GB free / ${d.total_gb} GB total (${pct}% used)</div>
+              <div class="disk-bar"><div class="disk-fill ${cls}" style="width:${pct}%"></div></div>
+            </div>`;
+          }).join('')
+        : '<div class="dim">No disks reported</div>';
+
+      const netHtml = (p.network_adapters && p.network_adapters.length)
+        ? `<table><thead><tr><th>Adapter</th><th>IPv4</th><th>MAC</th></tr></thead><tbody>` +
+          p.network_adapters.map(n => `<tr>
+            <td>${esc(n.name)}</td>
+            <td class="mono">${esc((n.ipv4_addrs || []).join(', ') || '-')}</td>
+            <td class="mono dim">${esc(n.mac_address || '-')}</td>
+          </tr>`).join('') + `</tbody></table>`
+        : '<div class="dim">No network adapters reported</div>';
+
+      body.innerHTML = `
+        <div class="kv-grid">
+          <div class="kv"><div class="kv-k">Operating System</div><div class="kv-v">${esc(p.os_name)} ${esc(p.os_version)} ${p.os_build ? `(Build ${esc(p.os_build)})` : ''}</div></div>
+          <div class="kv"><div class="kv-k">System / Model</div><div class="kv-v">${esc([p.system_manufacturer, p.system_model].filter(Boolean).join(' ') || '-')}</div></div>
+          <div class="kv"><div class="kv-k">Motherboard</div><div class="kv-v">${esc(p.motherboard || '-')}</div></div>
+          <div class="kv"><div class="kv-k">CPU</div><div class="kv-v">${esc(p.cpu_brand)} (${p.cpu_cores} logical cores)</div></div>
+          <div class="kv"><div class="kv-k">Memory</div><div class="kv-v">${fmtRam(p.memory_total_mb)} (${p.memory_total_mb} MB)</div></div>
+          <div class="kv"><div class="kv-k">Uptime &amp; Agent</div><div class="kv-v">${fmtUptime(s.uptime_secs)} · agent v${esc(s.agent_version || p.agent_version)}</div></div>
+          ${s.mac_address ? `<div class="kv"><div class="kv-k">Primary MAC (WoL)</div><div class="kv-v mono">${esc(s.mac_address)}</div></div>` : ''}
+        </div>
+        <h4 style="margin:12px 0 8px">GPUs &amp; Monitors</h4>
+        <div class="kv-grid">${gpusHtml}${monitorsHtml}</div>
+        <h4 style="margin:12px 0 8px">Storage</h4>
+        <div class="kv-grid">${disksHtml}</div>
+        <h4 style="margin:12px 0 8px">Network Adapters</h4>
+        <div class="table-wrap">${netHtml}</div>
+      `;
+    } else if (state.drawerTab === 'security') {
+      const defBadge = p && p.defender_enabled === true
+        ? '<span class="badge green">Enabled</span>'
+        : p && p.defender_enabled === false
+          ? '<span class="badge red">Disabled</span>'
+          : '<span class="badge">Unknown</span>';
+      const rtBadge = p && p.realtime_protection === true
+        ? '<span class="badge green">Active</span>'
+        : p && p.realtime_protection === false
+          ? '<span class="badge red">Off</span>'
+          : '<span class="badge">Unknown</span>';
+      const wuText = p && p.windows_update_summary
+        ? esc(p.windows_update_summary)
+        : (p && p.windows_update_pending_count != null ? `${p.windows_update_pending_count} pending` : 'Unknown');
+      const ssh = p && p.ssh_status;
+
+      body.innerHTML = `
+        <div class="kv-grid">
+          <div class="kv"><div class="kv-k">Logged-In User</div><div class="kv-v mono">${esc(s.logged_in_user || 'None / Locked')}</div></div>
+          ${s.os === 'windows' ? `<div class="kv"><div class="kv-k">Windows Defender</div><div class="kv-v">${defBadge} &nbsp; Real-time: ${rtBadge}</div></div>` : ''}
+          <div class="kv"><div class="kv-k">OS Updates</div><div class="kv-v">${wuText}</div></div>
+          <div class="kv"><div class="kv-k">Pending Reboot</div><div class="kv-v">${s.pending_reboot ? '<span class="badge amber">Yes</span>' : '<span class="badge green">No</span>'}</div></div>
+          <div class="kv"><div class="kv-k">OpenSSH Server</div><div class="kv-v">${ssh ? `installed=${ssh.installed}, running=${ssh.running}, port=${ssh.port}${ssh.note ? `<div class="dim">${esc(ssh.note)}</div>` : ''}` : `running=${s.ssh_running}`}</div></div>
+          <div class="kv"><div class="kv-k">Machine GUID</div><div class="kv-v mono" style="font-size:11px">${esc((p && p.machine_guid) || '-')}</div></div>
+        </div>
+        <h4 style="margin:12px 0 8px">Local Administrators</h4>
+        <div class="kv">${(p && p.admin_users && p.admin_users.length) ? p.admin_users.map(u => `<span class="badge amber" style="margin:2px">${esc(u)}</span>`).join('') : '<span class="dim">Not reported</span>'}</div>
+        <h4 style="margin:14px 0 8px">Local User Accounts</h4>
+        <div class="kv">${(p && p.local_users && p.local_users.length) ? p.local_users.map(u => `<span class="badge" style="margin:2px">${esc(u)}</span>`).join('') : '<span class="dim">None</span>'}</div>
+      `;
+    } else if (state.drawerTab === 'apps') {
+      const apps = (p && p.installed_apps) || [];
+      const q = (state.appFilter || '').trim().toLowerCase();
+      const filtered = apps.filter(a => !q || `${a.name} ${a.publisher || ''} ${a.version || ''}`.toLowerCase().includes(q));
+      body.innerHTML = `
+        <div class="row-form" style="margin-bottom:10px;justify-content:space-between">
+          <input type="text" id="appFilterInput" placeholder="Search ${apps.length} installed apps..." value="${esc(state.appFilter)}" style="width:280px">
+          <span class="dim">Showing ${filtered.length} of ${apps.length} apps</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Application</th><th>Version</th><th>Publisher</th></tr></thead>
+            <tbody>
+              ${filtered.length ? filtered.map(a => `<tr>
+                <td>${esc(a.name)}</td>
+                <td class="mono dim">${esc(a.version || '-')}</td>
+                <td class="dim">${esc(a.publisher || '-')}</td>
+              </tr>`).join('') : '<tr><td colspan="3" class="dim" style="text-align:center;padding:20px">No installed apps matching filter.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      `;
+      const inp = $('appFilterInput');
+      if (inp) {
+        inp.addEventListener('input', (e) => {
+          state.appFilter = e.target.value;
+          renderDrawerBody();
+          const f = $('appFilterInput');
+          if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+        });
+      }
+    } else if (state.drawerTab === 'files') {
+      body.innerHTML = `
+        <div class="file-section">
+          <h4>Upload File to ${esc(s.hostname)}</h4>
+          <div class="dim" style="margin-bottom:10px">Push any local file directly to the remote Windows PC with SHA-256 verification.</div>
+          <div style="margin-bottom:10px">
+            <input type="file" id="filePushInput">
+            <div id="filePushMeta" class="dim" style="margin-top:4px"></div>
+          </div>
+          <div class="row-form">
+            <input type="text" id="filePushPath" placeholder="C:\\Users\\Public\\Downloads\\filename.ext" style="flex:1;min-width:240px">
+            <button class="primary sm" id="btnFilePush">Upload File</button>
+          </div>
+          <div id="filePushResult" style="margin-top:10px"></div>
+        </div>
+
+        <div class="file-section">
+          <h4>Download File from ${esc(s.hostname)}</h4>
+          <div class="dim" style="margin-bottom:8px">Pull a file from the remote machine directly to your browser.</div>
+          <div style="margin-bottom:8px">
+            <span class="dim">Presets:</span>
+            <span class="preset-chip" data-pull-preset="C:\\ProgramData\\Homestead\\homestead.toml">homestead.toml</span>
+            <span class="preset-chip" data-pull-preset="C:\\ProgramData\\Homestead\\logs\\agent.log">agent.log</span>
+            <span class="preset-chip" data-pull-preset="C:\\Windows\\System32\\drivers\\etc\\hosts">hosts</span>
+          </div>
+          <div class="row-form">
+            <input type="text" id="filePullPath" placeholder="C:\\ProgramData\\Homestead\\homestead.toml" style="flex:1;min-width:240px">
+            <button class="primary sm" id="btnFilePull">Download File</button>
+          </div>
+          <div id="filePullResult" style="margin-top:10px"></div>
+        </div>
+      `;
+
+      const pushInp = $('filePushInput');
+      const pushPath = $('filePushPath');
+      pushInp.addEventListener('change', () => {
+        const f = pushInp.files && pushInp.files[0];
+        if (f) {
+          $('filePushMeta').textContent = `Selected: ${f.name} (${fmtBytes(f.size)})`;
+          pushPath.value = `C:\\Users\\Public\\Downloads\\${f.name}`;
+        } else {
+          $('filePushMeta').textContent = '';
+        }
+      });
+
+      $('btnFilePush').addEventListener('click', async () => {
+        const f = pushInp.files && pushInp.files[0];
+        const remotePath = pushPath.value.trim();
+        if (!f) return toast('Select a file to upload first', 'err');
+        if (!remotePath) return toast('Enter a remote destination path', 'err');
+        const btn = $('btnFilePush');
+        btn.disabled = true;
+        btn.textContent = 'Uploading...';
+        $('filePushResult').innerHTML = `<div class="dim">Uploading ${esc(f.name)} (${fmtBytes(f.size)})...</div>`;
+        try {
+          const resp = await fetch(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/files/push?remote_path=${encodeURIComponent(remotePath)}`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${state.token}`,
+              'Content-Type': 'application/octet-stream',
+            },
+            body: f,
+          });
+          if (resp.status === 401) {
+            showTokenModal('Token rejected (HTTP 401). Please enter a valid admin token.');
+            throw new Error('Unauthorized');
+          }
+          if (!resp.ok) {
+            const txt = await resp.text();
+            throw new Error(txt || `HTTP ${resp.status}`);
+          }
+          const data = await resp.json();
+          toast(`Uploaded ${f.name} (${fmtBytes(data.size_bytes)})`);
+          $('filePushResult').innerHTML = `
+            <div class="result-card" style="margin-top:0">
+              <div class="result-head">
+                <strong class="mono">${esc(data.remote_path || remotePath)}</strong>
+                <span class="badge green">${esc(data.status || 'uploaded')}</span>
+              </div>
+              <div class="dim" style="margin-top:6px">
+                Size: <strong>${fmtBytes(data.size_bytes)}</strong>
+                ${data.job_id ? ` · Job: <span class="mono">${esc(data.job_id)}</span>` : ''}
+              </div>
+              ${data.sha256 ? `<div style="margin-top:6px"><span class="dim">SHA-256: </span><span class="copy-chip" data-copy-sha="${esc(data.sha256)}" title="Click to copy SHA-256">${esc(data.sha256)}</span></div>` : ''}
+              ${data.message ? `<div class="dim" style="margin-top:4px">${esc(data.message)}</div>` : ''}
+            </div>`;
+        } catch (e) {
+          if (e.message !== 'Unauthorized') {
+            toast(`Upload failed: ${e.message}`, 'err');
+            $('filePushResult').innerHTML = `<div style="color:#fca5a5;font-size:12px">Upload failed: ${esc(e.message)}</div>`;
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Upload File';
+        }
+      });
+
+      body.querySelectorAll('[data-pull-preset]').forEach(chip => {
+        chip.addEventListener('click', () => {
+          $('filePullPath').value = chip.dataset.pullPreset;
+        });
+      });
+
+      $('btnFilePull').addEventListener('click', async () => {
+        const remotePath = $('filePullPath').value.trim();
+        if (!remotePath) return toast('Enter a remote file path to download', 'err');
+        const btn = $('btnFilePull');
+        btn.disabled = true;
+        btn.textContent = 'Downloading...';
+        $('filePullResult').innerHTML = `<div class="dim">Downloading ${esc(remotePath)}...</div>`;
+        try {
+          const resp = await fetch(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/files/pull?remote_path=${encodeURIComponent(remotePath)}`, {
+            method: 'GET',
+            headers: { 'Authorization': `Bearer ${state.token}` },
+          });
+          if (resp.status === 401) {
+            showTokenModal('Token rejected (HTTP 401). Please enter a valid admin token.');
+            throw new Error('Unauthorized');
+          }
+          if (!resp.ok) {
+            const txt = await resp.text();
+            throw new Error(txt || `HTTP ${resp.status}`);
+          }
+          const sha256 = resp.headers.get('X-Homestead-SHA256') || '';
+          const cd = resp.headers.get('Content-Disposition') || '';
+          let filename = remotePath.split(/[\\/]/).pop() || 'download.bin';
+          const m = cd.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+          if (m) {
+            try { filename = decodeURIComponent(m[1] || m[2]); } catch { filename = m[1] || m[2]; }
+          }
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          toast(`Downloaded ${filename} (${fmtBytes(blob.size)})`);
+          $('filePullResult').innerHTML = `
+            <div class="result-card" style="margin-top:0">
+              <div class="result-head">
+                <strong class="mono">${esc(filename)}</strong>
+                <span class="badge green">downloaded</span>
+              </div>
+              <div class="dim" style="margin-top:6px">
+                Source: <span class="mono">${esc(remotePath)}</span> · Size: <strong>${fmtBytes(blob.size)}</strong>
+              </div>
+              ${sha256 ? `<div style="margin-top:6px"><span class="dim">SHA-256: </span><span class="copy-chip" data-copy-sha="${esc(sha256)}" title="Click to copy SHA-256">${esc(sha256)}</span></div>` : ''}
+            </div>`;
+        } catch (e) {
+          if (e.message !== 'Unauthorized') {
+            toast(`Download failed: ${e.message}`, 'err');
+            $('filePullResult').innerHTML = `<div style="color:#fca5a5;font-size:12px">Download failed: ${esc(e.message)}</div>`;
+          }
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Download File';
+        }
+      });
+    } else if (state.drawerTab === 'history') {
+      const hist = state.profileHistory || [];
+      if (!hist.length) {
+        body.innerHTML = '<div class="dim">No historical profile snapshots recorded yet.</div>';
+        return;
+      }
+      body.innerHTML = hist.map((h, i) => {
+        const pr = h.profile;
+        const diskSummary = (pr.disks || []).map(d => `${d.mount_point} ${d.available_gb}/${d.total_gb}GB`).join(', ');
+        return `<details class="result-card" ${i === 0 ? 'open' : ''}>
+          <summary class="result-head">
+            <div>
+              <strong>#${h.id}</strong> &middot; <span class="mono">${esc(pr.hostname)}</span>
+              <span class="dim"> &middot; ${esc(new Date(h.recorded_at).toLocaleString())} (${fmtRelTime(h.recorded_at)})</span>
+            </div>
+            <div class="row-form">
+              <span class="badge">${esc(pr.os_version)}</span>
+              <span class="badge">${(pr.installed_apps || []).length} apps</span>
+              ${pr.pending_reboot ? '<span class="badge amber">pending reboot</span>' : ''}
+            </div>
+          </summary>
+          <div style="margin-top:10px" class="dim">
+            OS: ${esc(pr.os_name)} ${esc(pr.os_version)} (build ${esc(pr.os_build || '-')}) &middot;
+            User: ${esc(pr.logged_in_user || '-')} &middot;
+            RAM: ${fmtRam(pr.memory_total_mb)} &middot;
+            Disks: ${esc(diskSummary || '-')} &middot;
+            WU: ${esc(pr.windows_update_summary || '-')}
+          </div>
+        </details>`;
+      }).join('');
+    } else if (state.drawerTab === 'jobs') {
+      body.innerHTML = renderJobsList(jobs || [], false);
+    }
+  }
+
+  function renderJobsList(jobs, showHost = true) {
+    if (!jobs.length) {
+      return '<div class="dim" style="padding:12px 0">No jobs recorded yet.</div>';
+    }
+    return jobs.map(j => {
+      const isRunning = j.status === 'running';
+      const statusBadge = formatStatusBadgeHtml(j.status);
+      const streamBtn = isRunning
+        ? `<button class="sm primary" data-stream-job="${esc(j.job_id)}" data-stream-host="${esc(j.hostname || j.machine_id)}" data-stream-cmd="${esc(j.command)}">Stream Live</button>`
+        : `<button class="sm ghost" data-stream-job="${esc(j.job_id)}" data-stream-host="${esc(j.hostname || j.machine_id)}" data-stream-cmd="${esc(j.command)}">Live View</button>`;
+      return `<details class="result-card">
+        <summary class="result-head">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            ${statusBadge}
+            ${showHost ? `<strong class="mono">${esc(j.hostname || j.machine_id)}</strong>` : ''}
+            <span class="badge">${esc(j.kind)}</span>
+            <span class="mono dim">${esc(j.command.length > 70 ? j.command.slice(0, 70) + '…' : j.command)}</span>
+          </div>
+          <div class="row-form">
+            <span class="dim mono">
+              ${j.exit_code != null ? `exit=${j.exit_code} · ` : ''}${j.duration_ms != null ? `${j.duration_ms}ms · ` : ''}${fmtRelTime(j.created_at)}
+            </span>
+            ${cancelButton(j)}
+            ${streamBtn}
+          </div>
+        </summary>
+        <div style="margin-top:10px">
+          <div class="dim">Command: <code style="color:var(--text)">${esc(j.command)}</code></div>
+          ${j.error ? `<pre class="code-box" style="color:#fca5a5;border-color:rgba(239,68,68,.4)">ERROR: ${esc(j.error)}</pre>` : ''}
+          ${j.stdout ? `<div class="dim" style="margin-top:8px">STDOUT</div><pre class="code-box">${esc(j.stdout)}</pre>` : ''}
+          ${j.stderr ? `<div class="dim" style="margin-top:8px">STDERR</div><pre class="code-box" style="color:#fcd34d">${esc(j.stderr)}</pre>` : ''}
+        </div>
+      </details>`;
+    }).join('');
+  }
+
+  // --- Drawer Action Panels ---
+
+  // Only one action panel is open at a time, so its checkbox needs no unique ID.
+  const WHEN_ONLINE_BOX = `<label class="dim" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer" title="Waits up to 24 hours"><input type="checkbox" id="actWhenOnline"> If offline, run when back online</label>`;
+
+  function actionQuery(isAsync) {
+    const qs = new URLSearchParams();
+    if (isAsync) qs.set('async', 'true');
+    if ($('actWhenOnline').checked) qs.set('when_online', 'true');
+    return qs.size ? `?${qs}` : '';
+  }
+
+  function toggleDrawerAction(action) {
+    stopActionStream();
+    const panel = $('drawerActionPanel');
+    if (state.drawerAction === action) {
+      state.drawerAction = null;
+      panel.classList.add('hidden');
+      return;
+    }
+    state.drawerAction = action;
+    panel.classList.remove('hidden');
+    const s = state.detail && state.detail.summary;
+
+    if (action === 'identify') {
+      panel.innerHTML = `
+        <div class="row-form">
+          <input type="text" id="actIdentifyMsg" placeholder="Optional message (e.g. Wave if you see this!)" style="flex:1;min-width:220px">
+          <input type="number" id="actIdentifySecs" value="15" min="3" max="120" style="width:76px" title="Seconds">
+          <button class="primary sm" id="btnSubmitIdentify">Send Identify Popup</button>
+        </div>
+        <div id="actOutput"></div>`;
+      $('btnSubmitIdentify').onclick = async () => {
+        try {
+          const rec = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/identify`, {
+            method: 'POST',
+            json: {
+              message: $('actIdentifyMsg').value.trim() || null,
+              duration_secs: Number($('actIdentifySecs').value) || 15,
+            }
+          });
+          toast('Identify popup sent');
+          $('actOutput').innerHTML = `<pre class="code-box">${esc(rec.stdout || rec.error || 'Done')}</pre>`;
+          loadMachineDetail(state.selectedId, true);
+        } catch (e) { toast(e.message, 'err'); }
+      };
+    } else if (action === 'rename') {
+      panel.innerHTML = `
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">
+          Standardize Windows hostname (1–15 chars, letters/digits/hyphens, unique across fleet).
+        </div>
+        <div class="row-form">
+          <input type="text" id="actRenameNew" placeholder="NEW-HOSTNAME" value="${esc((s && s.desired_hostname) || '')}" maxlength="15" style="width:200px;text-transform:uppercase">
+          <select id="actRenamePolicy">
+            <option value="manual">Reboot: Manual (safe, no interruption)</option>
+            <option value="when_idle">Reboot: When Idle (15m idle or logged out)</option>
+            <option value="now">Reboot: Now (15s countdown)</option>
+          </select>
+          <button class="primary sm" id="btnSubmitRename">Stage Rename</button>
+        </div>
+        <div id="actOutput"></div>`;
+      $('btnSubmitRename').onclick = async () => {
+        const newName = $('actRenameNew').value.trim();
+        const policy = $('actRenamePolicy').value;
+        if (!newName) return toast('Enter a new hostname', 'err');
+        if (policy === 'now' && !confirm(`Rename ${s.hostname} to ${newName} and reboot in 15 seconds?`)) return;
+        try {
+          const res = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/rename`, {
+            method: 'POST',
+            json: { new_hostname: newName, reboot_policy: policy },
+          });
+          toast(res.note || `Staged rename to ${res.desired_hostname}`);
+          $('actOutput').innerHTML = `<pre class="code-box">${esc((res.job && res.job.stdout) || res.note || 'Staged')}</pre>`;
+          await refreshAll(true);
+        } catch (e) {
+          toast(`Rename error: ${e.message}`, 'err');
+          await refreshAll(true);
+        }
+      };
+    } else if (action === 'exec') {
+      panel.innerHTML = `
+        <textarea id="actExecScript" rows="3" style="width:100%" placeholder="${scriptLang(s && s.os)} command to run on ${esc(s ? s.hostname : '')}..."></textarea>
+        <div class="row-form" style="margin-top:8px;justify-content:space-between">
+          <div class="row-form">
+            <span class="dim">Timeout (s):</span>
+            <input type="number" id="actExecTimeout" value="60" min="5" max="3600" style="width:80px">
+            <label class="dim" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;margin-left:6px">
+              <input type="checkbox" id="actExecAsync" checked> Stream live (async)
+            </label>
+            ${WHEN_ONLINE_BOX}
+          </div>
+          <button class="primary sm" id="btnSubmitExec">Run ${scriptLang(s && s.os)}</button>
+        </div>
+        <div id="actOutput"></div>`;
+      $('btnSubmitExec').onclick = async () => {
+        const script = $('actExecScript').value.trim();
+        if (!script) return toast('Enter a command', 'err');
+        const isAsync = $('actExecAsync').checked;
+        $('btnSubmitExec').disabled = true;
+        try {
+          const rec = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/exec${actionQuery(isAsync)}`, {
+            method: 'POST',
+            json: { script, timeout_secs: Number($('actExecTimeout').value) || 60 },
+          });
+          if (isAsync || isWaiting(rec)) {
+            streamJobInto($('actOutput'), rec, {
+              onComplete: () => loadMachineDetail(state.selectedId, true),
+            });
+          } else {
+            const out = [rec.stdout, rec.stderr ? `STDERR:\n${rec.stderr}` : '', rec.error ? `ERROR: ${rec.error}` : ''].filter(Boolean).join('\n');
+            $('actOutput').innerHTML = `<div class="dim" style="margin-top:6px">Status: ${esc(rec.status)} (exit=${rec.exit_code}, ${rec.duration_ms}ms)</div><pre class="code-box">${esc(out || '(no output)')}</pre>`;
+            loadMachineDetail(state.selectedId, true);
+          }
+        } catch (e) {
+          toast(`Exec failed: ${e.message}`, 'err');
+        } finally {
+          $('btnSubmitExec').disabled = false;
+        }
+      };
+    } else if (action === 'winupdate') {
+      panel.innerHTML = `
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">
+          Check or install OS updates on <strong>${esc(s ? s.hostname : '')}</strong> with live streaming output.
+        </div>
+        <div class="row-form" style="justify-content:space-between">
+          <button class="sm" id="btnActWinCheck">Check Updates</button>
+          <div class="row-form">
+            <select id="actWinPolicy" style="padding:5px 8px;font-size:12px">
+              <option value="manual">Reboot: Manual</option>
+              ${s && s.os === 'windows' ? '<option value="when_idle">Reboot: When Idle</option>' : ''}
+              <option value="now">Reboot: Now</option>
+            </select>
+            <button class="warn sm" id="btnActWinInstall">Install Updates</button>
+          </div>
+        </div>
+        <div style="margin-top:8px">${WHEN_ONLINE_BOX}</div>
+        <div id="actOutput"></div>`;
+      const dispatchWinUpdate = async (wuAction) => {
+        const policy = $('actWinPolicy').value || 'manual';
+        if (wuAction === 'install' && policy === 'now' && !confirm(`Install OS updates on ${s ? s.hostname : 'this machine'} and reboot immediately if required?`)) return;
+        $('btnActWinCheck').disabled = true;
+        $('btnActWinInstall').disabled = true;
+        try {
+          const rec = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/updates${actionQuery(true)}`, {
+            method: 'POST',
+            json: { action: wuAction, reboot_policy: wuAction === 'check' ? 'manual' : policy },
+          });
+          toast(`OS updates (${wuAction}) ${isWaiting(rec) ? 'will run when the machine is online' : 'started'}`);
+          streamJobInto($('actOutput'), rec, {
+            onComplete: () => loadMachineDetail(state.selectedId, true),
+          });
+        } catch (e) {
+          toast(`OS updates failed: ${e.message}`, 'err');
+        } finally {
+          $('btnActWinCheck').disabled = false;
+          $('btnActWinInstall').disabled = false;
+        }
+      };
+      $('btnActWinCheck').onclick = () => dispatchWinUpdate('check');
+      $('btnActWinInstall').onclick = () => dispatchWinUpdate('install');
+    } else if (action === 'winget') {
+      panel.innerHTML = `
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px">
+          Manage packages via <code>winget</code> on <strong>${esc(s ? s.hostname : '')}</strong> with live streaming output.
+        </div>
+        <div class="row-form" style="margin-bottom:8px">
+          <button class="sm" id="btnActWgList">Check Upgrades</button>
+          <button class="warn sm" id="btnActWgUpgradeAll">Upgrade All</button>
+        </div>
+        <div class="row-form">
+          <input type="text" id="actWgPkgId" placeholder="Package ID (e.g. Mozilla.Firefox, 7zip.7zip)" style="flex:1;min-width:220px">
+          <button class="sm" id="btnActWgUpgradePkg">Upgrade Package</button>
+          <button class="primary sm" id="btnActWgInstallPkg">Install Package</button>
+        </div>
+        <div style="margin-top:8px">${WHEN_ONLINE_BOX}</div>
+        <div id="actOutput"></div>`;
+      const dispatchWinget = async (wgAction) => {
+        const pkgId = $('actWgPkgId').value.trim();
+        if ((wgAction === 'upgrade' || wgAction === 'install') && !pkgId) {
+          return toast('Enter a Winget Package ID first', 'err');
+        }
+        if (wgAction === 'upgrade_all' && !confirm(`Upgrade all Winget packages on ${s ? s.hostname : 'this machine'}?`)) return;
+        const btns = ['btnActWgList', 'btnActWgUpgradeAll', 'btnActWgUpgradePkg', 'btnActWgInstallPkg'].map($);
+        btns.forEach(b => { if (b) b.disabled = true; });
+        try {
+          const rec = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/winget${actionQuery(true)}`, {
+            method: 'POST',
+            json: {
+              action: wgAction,
+              package_id: (wgAction === 'upgrade' || wgAction === 'install') ? pkgId : null,
+            },
+          });
+          toast(`Winget (${wgAction}) ${isWaiting(rec) ? 'will run when the PC is online' : 'started'}`);
+          streamJobInto($('actOutput'), rec, {
+            onComplete: () => loadMachineDetail(state.selectedId, true),
+          });
+        } catch (e) {
+          toast(`Winget failed: ${e.message}`, 'err');
+        } finally {
+          btns.forEach(b => { if (b) b.disabled = false; });
+        }
+      };
+      $('btnActWgList').onclick = () => dispatchWinget('list_upgrades');
+      $('btnActWgUpgradeAll').onclick = () => dispatchWinget('upgrade_all');
+      $('btnActWgUpgradePkg').onclick = () => dispatchWinget('upgrade');
+      $('btnActWgInstallPkg').onclick = () => dispatchWinget('install');
+    } else if (action === 'power') {
+      panel.innerHTML = `
+        <div class="row-form">
+          <select id="actPowerKind" style="padding:7px 10px">
+            ${['reboot', 'shutdown', 'sleep'].filter(k => supports(s, k)).map(k => `<option value="${k}">${k.charAt(0).toUpperCase() + k.slice(1)}</option>`).join('')}
+          </select>
+          <span class="dim">Delay (s):</span>
+          <input type="number" id="actPowerDelay" value="30" min="0" max="3600" style="width:76px">
+          <input type="text" id="actPowerReason" placeholder="Reason shown to user" value="Homestead scheduled maintenance" style="flex:1;min-width:170px">
+          <label class="dim"><input type="checkbox" id="actPowerForce"> Force</label>
+          <button class="danger sm" id="btnSubmitPower">Confirm</button>
+        </div>
+        <div id="actOutput"></div>`;
+      const kindSel = $('actPowerKind');
+      const submitBtn = $('btnSubmitPower');
+      const updatePowerUi = () => {
+        const k = kindSel.value;
+        const label = k.charAt(0).toUpperCase() + k.slice(1);
+        submitBtn.textContent = `Confirm ${label}`;
+      };
+      kindSel.addEventListener('change', updatePowerUi);
+      updatePowerUi();
+      submitBtn.onclick = async () => {
+        const kind = kindSel.value;
+        const label = kind.charAt(0).toUpperCase() + kind.slice(1);
+        if (!confirm(`${label} ${s ? s.hostname : 'this machine'} now?`)) return;
+        submitBtn.disabled = true;
+        try {
+          const delay = Number($('actPowerDelay').value);
+          const payload = {
+            delay_secs: isNaN(delay) ? 30 : delay,
+            force: $('actPowerForce').checked,
+            reason: $('actPowerReason').value.trim() || null,
+          };
+          let rec;
+          if (kind === 'reboot') {
+            rec = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/reboot`, {
+              method: 'POST',
+              json: payload,
+            });
+          } else {
+            rec = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/power`, {
+              method: 'POST',
+              json: Object.assign({ action: kind }, payload),
+            });
+          }
+          toast(`${label} scheduled`);
+          $('actOutput').innerHTML = `<pre class="code-box">${esc(rec.stdout || rec.error || 'Scheduled')}</pre>`;
+          loadMachineDetail(state.selectedId, true);
+        } catch (e) {
+          toast(`${label} failed: ${e.message}`, 'err');
+        } finally {
+          submitBtn.disabled = false;
+        }
+      };
+    }
+  }
+
+  // --- Enrollment, Tokens, Alerts & SSH Config ---
+
+  async function loadAlertsStatus() {
+    try {
+      const st = await api('/api/admin/alerts/status');
+      state.alertsStatus = st;
+      const badge = $('alertsStatusBadge');
+      if (st.enabled) {
+        badge.className = 'badge green';
+        badge.textContent = 'Enabled';
+      } else {
+        badge.className = 'badge';
+        badge.textContent = 'Not Configured';
+      }
+      const diskThr = st.disk_low_pct_threshold != null ? `${st.disk_low_pct_threshold}%` : '-';
+      const wuThr = st.pending_updates_threshold != null ? st.pending_updates_threshold : '-';
+      const cd = st.cooldown_secs != null ? `${st.cooldown_secs}s` : '-';
+      $('alertsRulesSummary').innerHTML = `Rules: <strong>Online/Offline transitions</strong> · <strong>Disk &lt; ${esc(diskThr)}</strong> · <strong>Defender disabled</strong> · <strong>Pending updates (&ge; ${esc(wuThr)}) / reboot</strong> · Cooldown: <strong>${esc(cd)}</strong>`;
+      $('alertsSentCount').textContent = st.sent_count != null ? String(st.sent_count) : '0';
+      const lastAtEl = $('alertsLastAt');
+      if (st.last_alert_at) {
+        lastAtEl.textContent = fmtRelTime(st.last_alert_at);
+        lastAtEl.title = new Date(st.last_alert_at).toLocaleString();
+      } else {
+        lastAtEl.textContent = 'Never';
+        lastAtEl.title = '';
+      }
+      const lastErrEl = $('alertsLastError');
+      if (st.last_error) {
+        lastErrEl.innerHTML = `<span style="color:#fca5a5" class="mono">${esc(st.last_error)}</span>`;
+      } else {
+        lastErrEl.innerHTML = '<span class="dim">None</span>';
+      }
+      $('btnSendTestAlert').disabled = !st.enabled;
+      $('alertsConfigHint').classList.toggle('hidden', !!st.enabled);
+    } catch (e) {
+      if (e.message !== 'Unauthorized') {
+        $('alertsStatusBadge').className = 'badge red';
+        $('alertsStatusBadge').textContent = 'Unavailable';
+        $('alertsRulesSummary').textContent = `Could not load alerts status: ${e.message}`;
+        $('btnSendTestAlert').disabled = true;
+      }
+    }
+  }
+
+  async function loadEnrollmentPanel() {
+    loadAlertsStatus();
+    try {
+      const [tokens, sshCfg] = await Promise.all([
+        api('/api/admin/tokens'),
+        api('/api/admin/ssh-config', { text: true }),
+      ]);
+      $('tokensTbody').innerHTML = tokens.map(t => `<tr>
+        <td>${esc(t.label)}</td>
+        <td class="mono dim">${esc(t.token_preview)}</td>
+        <td>${t.active ? '<span class="badge green">active</span>' : '<span class="badge">revoked</span>'}</td>
+        <td class="dim">${fmtRelTime(t.created_at)}</td>
+        <td>${t.active ? `<button class="sm danger" data-revoke="${esc(t.id)}">Revoke</button>` : ''}</td>
+      </tr>`).join('') || '<tr><td colspan="5" class="dim">No tokens</td></tr>';
+      $('sshConfigBox').textContent = sshCfg;
+    } catch (e) {
+      if (e.message !== 'Unauthorized') toast(`Enrollment load error: ${e.message}`, 'err');
+    }
+  }
+
+  async function loadGlobalJobs() {
+    try {
+      const target = ($('jobsTargetFilter').value || '').trim();
+      const q = target ? `?target=${encodeURIComponent(target)}&limit=50` : '?limit=50';
+      const jobs = await api(`/api/admin/jobs${q}`);
+      $('globalJobsContainer').innerHTML = renderJobsList(jobs, true);
+    } catch (e) {
+      if (e.message !== 'Unauthorized') {
+        $('globalJobsContainer').innerHTML = `<div style="color:#f87171">Error: ${esc(e.message)}</div>`;
+      }
+    }
+  }
+
+  function renderFleetResults(resp, title, targetId = 'fleetExecResults') {
+    const el = $(targetId);
+    if (!el) return;
+    const runningCount = (resp.results || []).filter(r => r.job && r.job.status === 'running').length;
+    const summaryText = runningCount > 0
+      ? `${runningCount} running · ${resp.queued ? `${resp.queued} waiting · ` : ''}${resp.failed} failed · ${resp.skipped} skipped (${resp.total_targets} total)`
+      : `${fleetSummary(resp)} (${resp.total_targets} total)`;
+    const summaryCls = runningCount > 0 ? 'blue' : (resp.failed === 0 ? 'green' : 'amber');
+    el.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+        <strong>${esc(title)}</strong>
+        <span class="badge ${summaryCls}">${esc(summaryText)}</span>
+      </div>
+      ${(resp.results || []).map(r => {
+        const isRunning = r.dispatched && r.job && r.job.status === 'running';
+        const ok = r.dispatched && r.job && r.job.status === 'completed';
+        const badge = isWaiting(r.job)
+          ? formatStatusBadgeHtml('queued')
+          : !r.dispatched
+          ? `<span class="badge">${r.skipped ? 'skipped' : 'not sent'}</span>`
+          : isRunning
+            ? '<span class="badge blue"><span class="dot pulse" style="margin:0"></span>running</span>'
+            : ok ? '<span class="badge green">ok</span>' : '<span class="badge red">failed</span>';
+        const streamBtn = (r.job && r.job.job_id)
+          ? `<button class="sm ${isRunning ? 'primary' : 'ghost'}" data-stream-job="${esc(r.job.job_id)}" data-stream-host="${esc(r.hostname)}" data-stream-cmd="${esc(r.job.command || title)}">${isRunning ? 'Stream Live' : 'Live View'}</button>`
+          : '';
+        const out = r.job ? [r.job.stdout, r.job.stderr ? `STDERR:\n${r.job.stderr}` : '', r.job.error ? `ERROR: ${r.job.error}` : ''].filter(Boolean).join('\n') : (r.error || '');
+        return `<details class="result-card" ${r.dispatched && !isRunning ? 'open' : ''}>
+          <summary class="result-head">
+            <div><strong class="mono">${esc(r.hostname)}</strong> ${r.label ? `<span class="dim">(${esc(r.label)})</span>` : ''}</div>
+            <div class="row-form">
+              ${r.job && r.job.exit_code != null ? `<span class="dim mono">exit=${r.job.exit_code}</span>` : ''}
+              ${r.job && r.job.duration_ms != null ? `<span class="dim mono">${r.job.duration_ms}ms</span>` : ''}
+              ${badge}
+              ${cancelButton(r.job)}
+              ${streamBtn}
+            </div>
+          </summary>
+          ${isWaiting(r.job) ? `<div style="margin-top:6px">${WAITING_NOTE}</div>` : out ? `<pre class="code-box">${esc(out)}</pre>` : (isRunning ? '<div class="dim" style="margin-top:6px">Job running in background. Click "Stream Live" to watch live output.</div>' : '<div class="dim" style="margin-top:6px">(no output)</div>')}
+        </details>`;
+      }).join('')}
+    `;
+  }
+
+  // --- Health Checks ---
+
+  // Never fails, so a health problem cannot blank the rest of the dashboard.
+  async function loadHealth() {
+    try {
+      const list = await api('/api/admin/health');
+      state.health = Object.fromEntries(list.map(h => [h.machine_id, h]));
+    } catch {
+      state.health = {};
+    }
+  }
+
+  const GRADE_BADGES = { red: 'red', yellow: 'amber', green: 'green', info: '' };
+
+  function gradeBadge(grade, text) {
+    return `<span class="badge ${GRADE_BADGES[grade] || ''}">${esc(text)}</span>`;
+  }
+
+  function healthBadge(m) {
+    const h = state.health[m.machine_id];
+    if (!h || !h.supported) return '';
+    const parts = [];
+    if (h.latest) {
+      const text = `health: ${h.latest.finished ? h.latest.overall : 'check did not finish'}${h.stale ? ' (old)' : ''}`;
+      // An old result is not shown in a healthy color.
+      parts.push(gradeBadge(h.stale && h.latest.overall === 'green' ? 'info' : h.latest.overall, text));
+    } else if (!h.running) {
+      parts.push('<span class="dim">health not checked</span>');
+    }
+    if (h.running) parts.push('<span class="badge blue">checking...</span>');
+    return parts.join(' ');
+  }
+
+  function healthDetailHtml(m) {
+    const h = state.health[m.machine_id];
+    if (!h) return '<div class="muted">Health results are unavailable.</div>';
+    const r = h.latest;
+    const button = `<button class="sm primary" data-health-run="${esc(m.machine_id)}" ${h.running || !h.online ? 'disabled' : ''}>${h.running ? 'Checking...' : 'Check Now'}</button>`;
+    const when = r
+      ? `<span class="dim" title="${esc(new Date(r.finished_at).toLocaleString())}">Last checked ${esc(fmtRelTime(r.finished_at))}</span>`
+      : '<span class="dim">Never checked</span>';
+    const rows = r ? r.items.map(i => `<tr>
+        <td>${gradeBadge(i.grade, i.grade)}</td>
+        <td><strong>${esc(i.item)}</strong></td>
+        <td style="word-break:break-word">${esc(i.detail)}</td>
+      </tr>`).join('') : '';
+    return `
+      <div class="row-form" style="margin-bottom:12px;justify-content:space-between">
+        <div class="row-form">${healthBadge(m)} ${when}</div>
+        <div class="row-form">${h.online ? '' : '<span class="dim">Offline</span>'}${button}</div>
+      </div>
+      <div class="dim" style="margin-bottom:12px">Read-only check. It can take a few minutes.</div>
+      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Grade</th><th>Check</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+  }
+
+  $('drawerBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-health-run]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      await api(`/api/admin/machines/${encodeURIComponent(btn.dataset.healthRun)}/health`, { method: 'POST', json: {} });
+      toast('Health check started');
+    } catch (err) { toast(`Health check failed: ${err.message}`, 'err'); }
+    refreshAll(true);
+  });
+
+  $('btnHealthAll').addEventListener('click', async () => {
+    try {
+      const starts = await api('/api/admin/fleet/health', { method: 'POST', json: {} });
+      const count = (s) => starts.filter(x => x.state === s).length;
+      toast(`Health checks: ${count('started') + count('already_running')} running, ${count('offline')} offline, ${count('skipped')} skipped`);
+    } catch (err) { toast(`Health check failed: ${err.message}`, 'err'); }
+    refreshAll(true);
+  });
+
+  // --- Wire Events ---
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.tab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      ['fleet', 'actions', 'jobs'].forEach(t => $(`tab-${t}`).classList.toggle('hidden', t !== state.tab));
+      if (state.tab === 'actions') loadEnrollmentPanel();
+      if (state.tab === 'jobs') loadGlobalJobs();
+    });
+  });
+
+  document.querySelectorAll('.drawer-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.drawerTab = btn.dataset.dtab;
+      document.querySelectorAll('.drawer-tab').forEach(b => b.classList.toggle('active', b === btn));
+      renderDrawerBody();
+    });
+  });
+
+  $('fleetFilter').addEventListener('input', renderFleet);
+
+  $('fleetTbody').addEventListener('click', (e) => {
+    const wakeBtn = e.target.closest('[data-wake-mid]');
+    if (wakeBtn) {
+      e.stopPropagation();
+      wakeMachine(wakeBtn.dataset.wakeMid, wakeBtn);
+      return;
+    }
+    const copyEl = e.target.closest('[data-copy]');
+    if (copyEl) {
+      e.stopPropagation();
+      copyText(copyEl.dataset.copy, copyEl.dataset.copy);
+      return;
+    }
+    const editBtn = e.target.closest('[data-edit-label]');
+    if (editBtn) {
+      e.stopPropagation();
+      editLabelPrompt(editBtn.dataset.editLabel);
+      return;
+    }
+    const groupBtn = e.target.closest('[data-edit-group]');
+    if (groupBtn) {
+      e.stopPropagation();
+      editGroupPrompt(groupBtn.dataset.editGroup);
+      return;
+    }
+    const row = e.target.closest('tr[data-mid]');
+    if (row) openDrawer(row.dataset.mid);
+  });
+
+  // Global delegated handlers for live stream links and SHA copy chips
+  document.addEventListener('click', (e) => {
+    const cancelBtn = e.target.closest('[data-cancel-job]');
+    if (cancelBtn) {
+      e.preventDefault();
+      cancelBtn.disabled = true;
+      cancelJob(cancelBtn.dataset.cancelJob);
+      return;
+    }
+    const streamBtn = e.target.closest('[data-stream-job]');
+    if (streamBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      openJobStreamModal(
+        streamBtn.dataset.streamJob,
+        streamBtn.dataset.streamHost || '',
+        streamBtn.dataset.streamCmd || ''
+      );
+      return;
+    }
+    const shaChip = e.target.closest('[data-copy-sha]');
+    if (shaChip) {
+      e.stopPropagation();
+      copyText(shaChip.dataset.copySha, 'SHA-256');
+    }
+  });
+
+  $('btnCloseJobStream').addEventListener('click', closeJobStreamModal);
+  $('jobStreamModal').addEventListener('click', (e) => {
+    if (e.target === $('jobStreamModal')) closeJobStreamModal();
+  });
+  $('btnJsmCopy').addEventListener('click', () => copyText($('jsmOutput').textContent || '', 'Job output'));
+  $('btnJsmSnapshot').addEventListener('click', async () => {
+    if (!state.modalStreamJobId) return;
+    try {
+      const snap = await api(`/api/admin/jobs/${encodeURIComponent(state.modalStreamJobId)}`);
+      renderJobModalSnapshot(snap);
+      toast('Snapshot refreshed');
+    } catch (e) { toast(`Snapshot failed: ${e.message}`, 'err'); }
+  });
+
+  $('btnCloseDrawer').addEventListener('click', closeDrawer);
+  $('drawerBackdrop').addEventListener('click', (e) => { if (e.target === $('drawerBackdrop')) closeDrawer(); });
+  $('btnDrwEditGroup').addEventListener('click', () => state.selectedId && editGroupPrompt(state.selectedId));
+  $('fleetScopeGroup').addEventListener('change', renderFleetScope);
+  $('fleetScopeOs').addEventListener('change', renderFleetScope);
+  $('btnDrwEditLabel').addEventListener('click', () => state.selectedId && editLabelPrompt(state.selectedId));
+
+  $('btnActProfile').addEventListener('click', async () => {
+    if (!state.selectedId) return;
+    toast('Refreshing profile...');
+    try {
+      await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/profile`, { method: 'POST', json: {} });
+      toast('Profile refreshed');
+      await refreshAll(true);
+    } catch (e) { toast(`Profile refresh failed: ${e.message}`, 'err'); }
+  });
+  $('btnActIdentify').addEventListener('click', () => toggleDrawerAction('identify'));
+  $('btnActRename').addEventListener('click', () => toggleDrawerAction('rename'));
+  $('btnActExec').addEventListener('click', () => toggleDrawerAction('exec'));
+  $('btnActWinUpdate').addEventListener('click', () => toggleDrawerAction('winupdate'));
+  $('btnActWinget').addEventListener('click', () => toggleDrawerAction('winget'));
+  $('btnActPower').addEventListener('click', () => toggleDrawerAction('power'));
+  $('btnActWake').addEventListener('click', () => {
+    if (!state.selectedId) return;
+    wakeMachine(state.selectedId, $('btnActWake'));
+  });
+  $('btnActDelete').addEventListener('click', async () => {
+    if (!state.selectedId || !state.detail) return;
+    const hostname = state.detail.summary.hostname;
+    if (!confirm(`Permanently remove "${hostname}" from Homestead? Its history and enrollment record will be deleted.`)) return;
+    const typed = prompt(`Type "${hostname}" to confirm deletion:`);
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== hostname.toLowerCase()) {
+      return toast('Hostname did not match — deletion cancelled', 'err');
+    }
+    try {
+      const res = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}`, { method: 'DELETE' });
+      toast(`Deleted ${res.hostname || hostname}`);
+      closeDrawer();
+      await refreshAll(true);
+    } catch (e) {
+      toast(`Delete failed: ${e.message}`, 'err');
+    }
+  });
+
+  // Embedded Terminal events
+  $('btnTermConnect').addEventListener('click', () => term.connect());
+  $('btnTermDisconnect').addEventListener('click', () => term.disconnect(false));
+  $('btnTermCtrlC').addEventListener('click', () => {
+    term.sendData('\x03');
+    $('termScreen').focus();
+  });
+  $('btnTermClear').addEventListener('click', () => {
+    term.resetBuffer();
+    $('termScreen').focus();
+  });
+  $('termScreen').addEventListener('keydown', (e) => {
+    if (!term.connected) {
+      if (e.key === 'Escape') e.stopPropagation();
+      return;
+    }
+    if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
+    if (e.ctrlKey && !e.altKey && !e.metaKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'v') return; // let paste event handle it
+      if (k === 'c') {
+        const sel = window.getSelection ? window.getSelection().toString() : '';
+        if (sel) return; // allow copying selected text
+        e.preventDefault();
+        term.sendData('\x03');
+        return;
+      }
+      if (k.length === 1 && k >= 'a' && k <= 'z') {
+        e.preventDefault();
+        term.sendData(String.fromCharCode(k.charCodeAt(0) - 96));
+        return;
+      }
+    }
+    if (e.metaKey) return;
+
+    let seq = null;
+    switch (e.key) {
+      case 'Enter': seq = '\r'; break;
+      case 'Backspace': seq = '\x7f'; break;
+      case 'Tab': seq = '\t'; break;
+      case 'Escape': seq = '\x1b'; e.stopPropagation(); break;
+      case 'ArrowUp': seq = '\x1b[A'; break;
+      case 'ArrowDown': seq = '\x1b[B'; break;
+      case 'ArrowRight': seq = '\x1b[C'; break;
+      case 'ArrowLeft': seq = '\x1b[D'; break;
+      case 'Home': seq = '\x1b[H'; break;
+      case 'End': seq = '\x1b[F'; break;
+      case 'Delete': seq = '\x1b[3~'; break;
+      case 'PageUp': seq = '\x1b[5~'; break;
+      case 'PageDown': seq = '\x1b[6~'; break;
+      case 'Insert': seq = '\x1b[2~'; break;
+      default:
+        if (e.key.length === 1 && !e.ctrlKey && !e.altKey) {
+          seq = e.key;
+        }
+        break;
+    }
+    if (seq !== null) {
+      e.preventDefault();
+      term.sendData(seq);
+    }
+  });
+  $('termScreen').addEventListener('paste', (e) => {
+    if (!term.connected) return;
+    e.preventDefault();
+    const txt = (e.clipboardData || window.clipboardData).getData('text');
+    if (txt) term.sendData(txt.replace(/\r\n/g, '\r').replace(/\n/g, '\r'));
+  });
+  window.addEventListener('resize', () => {
+    if (state.drawerTab !== 'terminal' || $('drawerBackdrop').classList.contains('hidden')) return;
+    clearTimeout(term.resizeTimer);
+    term.resizeTimer = setTimeout(() => term.measure(true), 150);
+  });
+  $('btnActSyncSsh').addEventListener('click', async () => {
+    if (!state.selectedId) return;
+    try {
+      const rec = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/sync-ssh-keys`, { method: 'POST', json: {} });
+      toast(rec.stdout || 'SSH keys synced');
+      loadMachineDetail(state.selectedId, true);
+    } catch (e) { toast(`Sync SSH keys failed: ${e.message}`, 'err'); }
+  });
+  $('btnActUpdate').addEventListener('click', async () => {
+    if (!state.selectedId) return;
+    const offline = state.detail && !state.detail.summary.online;
+    if (!confirm(offline
+      ? 'This machine is offline. Update its agent when it is next online?'
+      : 'Trigger SHA-256 verified self-update on this machine?')) return;
+    try {
+      const rec = await api(`/api/admin/machines/${encodeURIComponent(state.selectedId)}/update${offline ? '?when_online=true' : ''}`, { method: 'POST', json: {} });
+      toast(isWaiting(rec) ? 'The update will run when the machine is online' : rec.stdout || 'Self-update triggered');
+      loadMachineDetail(state.selectedId, true);
+    } catch (e) { toast(`Self-update failed: ${e.message}`, 'err'); }
+  });
+
+  // Fleet actions
+  document.querySelectorAll('[data-preset]').forEach(b => {
+    b.addEventListener('click', () => { $('fleetScript').value = b.dataset.preset; });
+  });
+
+  $('btnFleetExec').addEventListener('click', async () => {
+    const script = $('fleetScript').value.trim();
+    if (!script) return toast('Enter a command first', 'err');
+    $('btnFleetExec').disabled = true;
+    try {
+      const resp = await api(scopedFleetPath('/api/admin/fleet/exec', $('fleetExecWhenOnline').checked ? { when_online: 'true' } : {}), {
+        method: 'POST',
+        json: { script, timeout_secs: Number($('fleetTimeout').value) || 60 }
+      });
+      renderFleetResults(resp, `Fleet ${scriptLang(singleOs())}`);
+      toast(`Fleet exec finished: ${fleetSummary(resp)}`);
+    } catch (e) { toast(`Fleet exec failed: ${e.message}`, 'err'); }
+    finally { $('btnFleetExec').disabled = false; }
+  });
+
+  async function runFleetSimple(path, label) {
+    try {
+      toast(`Running: ${label}...`);
+      const resp = await api(path, { method: 'POST', json: {} });
+      if (state.tab === 'actions') renderFleetResults(resp, label);
+      toast(`${label}: ${fleetSummary(resp)}`);
+      refreshAll(true);
+    } catch (e) { toast(`${label} failed: ${e.message}`, 'err'); }
+  }
+  $('btnQuickProfileAll').addEventListener('click', () => runFleetSimple('/api/admin/fleet/profile', 'Fleet Profile Refresh'));
+  $('btnFleetProfile').addEventListener('click', () => runFleetSimple(scopedFleetPath('/api/admin/fleet/profile'), 'Fleet Profile Refresh'));
+  $('btnFleetSyncSsh').addEventListener('click', () => runFleetSimple(scopedFleetPath('/api/admin/fleet/sync-ssh-keys'), 'Fleet Sync SSH Keys'));
+  $('btnFleetUpdate').addEventListener('click', () => {
+    if (confirm(`Update the agent on online machines in ${scopeText()}?`)) {
+      runFleetSimple(scopedFleetPath('/api/admin/fleet/update'), 'Fleet Self-Update');
+    }
+  });
+
+  // Fleet Windows Updates & Winget
+  const maintTargets = (os = 'Windows') => $('fleetUpdatesWhenOnline').checked ? `${os} machines, including those now offline,` : `online ${os} machines`;
+  async function runFleetMaint(path, payload, title, btnEl) {
+    const isAsync = $('fleetUpdatesAsync').checked;
+    if (btnEl) btnEl.disabled = true;
+    try {
+      toast(`Dispatching: ${title}...`);
+      const resp = await api(scopedFleetPath(path, {
+        ...(isAsync ? { async: 'true' } : {}),
+        ...($('fleetUpdatesWhenOnline').checked ? { when_online: 'true' } : {}),
+      }), { method: 'POST', json: payload });
+      renderFleetResults(resp, title, 'fleetUpdatesResults');
+      const running = (resp.results || []).filter(r => r.job && r.job.status === 'running').length;
+      toast(running > 0 ? `${title}: ${running} job(s) running${resp.queued ? `, ${resp.queued} waiting` : ''}` : `${title}: ${fleetSummary(resp)}`);
+    } catch (e) {
+      toast(`${title} failed: ${e.message}`, 'err');
+    } finally {
+      if (btnEl) btnEl.disabled = false;
+    }
+  }
+
+  $('btnFleetWinCheck').addEventListener('click', (e) => {
+    runFleetMaint('/api/admin/fleet/updates', { action: 'check', reboot_policy: 'manual' }, `Fleet Check ${osName(singleOs())} Updates`, e.currentTarget);
+  });
+  $('btnFleetWinInstall').addEventListener('click', (e) => {
+    const policy = $('fleetWinRebootPolicy').value || 'manual';
+    if (!confirm(`Install OS updates on ${maintTargets(osName(singleOs()))} in ${scopeText()} (reboot policy: ${policy})?`)) return;
+    runFleetMaint('/api/admin/fleet/updates', { action: 'install', reboot_policy: policy }, `Fleet Install ${osName(singleOs())} Updates (${policy})`, e.currentTarget);
+  });
+  $('btnFleetWingetList').addEventListener('click', (e) => {
+    runFleetMaint('/api/admin/fleet/winget', { action: 'list_upgrades', package_id: null }, 'Fleet Winget List Upgrades', e.currentTarget);
+  });
+  $('btnFleetWingetUpgradeAll').addEventListener('click', (e) => {
+    if (!confirm(`Run Winget Upgrade All on ${maintTargets()} in ${scopeText()}?`)) return;
+    runFleetMaint('/api/admin/fleet/winget', { action: 'upgrade_all', package_id: null }, 'Fleet Winget Upgrade All', e.currentTarget);
+  });
+  $('btnFleetWingetUpgradePkg').addEventListener('click', (e) => {
+    const pkg = $('fleetWingetPkgId').value.trim();
+    if (!pkg) return toast('Enter a Winget Package ID first', 'err');
+    runFleetMaint('/api/admin/fleet/winget', { action: 'upgrade', package_id: pkg }, `Fleet Winget Upgrade: ${pkg}`, e.currentTarget);
+  });
+  $('btnFleetWingetInstallPkg').addEventListener('click', (e) => {
+    const pkg = $('fleetWingetPkgId').value.trim();
+    if (!pkg) return toast('Enter a Winget Package ID first', 'err');
+    runFleetMaint('/api/admin/fleet/winget', { action: 'install', package_id: pkg }, `Fleet Winget Install: ${pkg}`, e.currentTarget);
+  });
+
+  // Discord Webhook Alerts
+  $('btnRefreshAlerts').addEventListener('click', loadAlertsStatus);
+  $('btnSendTestAlert').addEventListener('click', async () => {
+    const btn = $('btnSendTestAlert');
+    const customMsg = $('alertTestMsg').value.trim();
+    btn.disabled = true;
+    try {
+      const res = await api('/api/admin/alerts/test', {
+        method: 'POST',
+        json: { message: customMsg || 'Test alert from Homestead Dashboard' },
+      });
+      if (res.sent) {
+        toast(res.message || 'Test alert sent to Discord');
+        $('alertTestMsg').value = '';
+      } else {
+        toast(res.message || 'Test alert was not sent', 'err');
+      }
+      loadAlertsStatus();
+    } catch (e) {
+      toast(`Test alert failed: ${e.message}`, 'err');
+    } finally {
+      btn.disabled = !(state.alertsStatus && state.alertsStatus.enabled);
+    }
+  });
+
+  // Enrollment / tokens / SSH config buttons
+  $('btnCopyInstallUrl').addEventListener('click', () => copyText($('shareInstallUrl').textContent, 'Install guide URL'));
+  $('btnCopyLinuxOneLiner').addEventListener('click', () => copyText($('linuxOneLiner').textContent, 'Linux one-liner'));
+  $('btnCopyOneLiner').addEventListener('click', () => copyText($('discordOneLiner').textContent, 'One-liner'));
+  $('btnCopySsh').addEventListener('click', () => copyText($('sshConfigBox').textContent, 'SSH config'));
+  $('btnRefreshSsh').addEventListener('click', loadEnrollmentPanel);
+  $('btnCopyNewToken').addEventListener('click', () => copyText($('newTokenValue').textContent, 'Enrollment token'));
+
+  $('btnCreateToken').addEventListener('click', async () => {
+    try {
+      const label = $('newTokenLabel').value.trim() || 'manual';
+      const resp = await api('/api/admin/tokens', { method: 'POST', json: { label } });
+      $('newTokenValue').textContent = resp.token;
+      $('newTokenBanner').classList.remove('hidden');
+      $('newTokenLabel').value = '';
+      toast('Created enrollment token');
+      loadEnrollmentPanel();
+    } catch (e) { toast(e.message, 'err'); }
+  });
+
+  $('btnRotateTokens').addEventListener('click', async () => {
+    if (!confirm('Revoke all existing active enrollment tokens and generate a new one?')) return;
+    try {
+      const label = $('newTokenLabel').value.trim() || 'rotated';
+      const resp = await api('/api/admin/tokens/rotate', { method: 'POST', json: { label } });
+      $('newTokenValue').textContent = resp.token;
+      $('newTokenBanner').classList.remove('hidden');
+      toast(`Rotated tokens (revoked ${resp.revoked_previous_count})`);
+      loadEnrollmentPanel();
+    } catch (e) { toast(e.message, 'err'); }
+  });
+
+  $('tokensTbody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-revoke]');
+    if (!btn) return;
+    try {
+      await api(`/api/admin/tokens/${encodeURIComponent(btn.dataset.revoke)}`, { method: 'DELETE' });
+      toast('Enrollment token revoked');
+      loadEnrollmentPanel();
+    } catch (err) { toast(err.message, 'err'); }
+  });
+
+  $('btnLoadJobs').addEventListener('click', loadGlobalJobs);
+  $('jobsTargetFilter').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadGlobalJobs(); });
+
+  // Auth modal & header controls
+  $('btnTokenModal').addEventListener('click', () => showTokenModal());
+  $('btnRefreshNow').addEventListener('click', () => refreshAll(false));
+  $('btnClearToken').addEventListener('click', () => {
+    state.token = '';
+    localStorage.removeItem(LS_KEY);
+    showTokenModal('Signed out. Enter an admin token to reconnect.');
+  });
+  $('tokenForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const tok = $('tokenInput').value.trim();
+    if (!tok) return;
+    state.token = tok;
+    localStorage.setItem(LS_KEY, tok);
+    hideTokenModal();
+    await refreshAll(false);
+  });
+
+  function setupAutoRefresh() {
+    clearInterval(state.refreshTimer);
+    if ($('autoRefreshChk').checked) {
+      state.refreshTimer = setInterval(() => {
+        if (state.token && $('tokenModal').classList.contains('hidden')) {
+          refreshAll(true);
+        }
+      }, 10000);
+    }
+  }
+  $('autoRefreshChk').addEventListener('change', setupAutoRefresh);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (document.activeElement === $('termScreen')) return;
+    if (!$('jobStreamModal').classList.contains('hidden')) {
+      closeJobStreamModal();
+      return;
+    }
+    if (!$('drawerBackdrop').classList.contains('hidden')) {
+      closeDrawer();
+    }
+  });
+
+  // Boot
+  setupAutoRefresh();
+  if (!state.token) {
+    showTokenModal();
+  } else {
+    refreshAll(false);
+  }
+})();
+</script>
+</body>
+</html>

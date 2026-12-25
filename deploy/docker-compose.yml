@@ -1,0 +1,29 @@
+services:
+  homestead-server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: homestead-server
+    restart: unless-stopped
+    # Host network: Wake-on-LAN broadcasts cannot leave a Docker bridge network. Listens on 8743 and 8744.
+    network_mode: host
+    volumes:
+      - /mnt/user/appdata/homestead:/data
+    environment:
+      HOMESTEAD_DATA_DIR: /data
+      HOMESTEAD_BIND: 0.0.0.0
+      HOMESTEAD_TLS_PORT: 8743
+      HOMESTEAD_HTTP_BOOTSTRAP_PORT: 8744
+      # These come from deploy/.env. See .env.example.
+      HOMESTEAD_PUBLIC_URLS: "${HOMESTEAD_PUBLIC_URLS:?set it in deploy/.env, like https://192.168.1.10:8743}"
+      HOMESTEAD_DOWNLOAD_BASE_URL: "${HOMESTEAD_DOWNLOAD_BASE_URL:-}"
+      HOMESTEAD_CERT_SANS: "${HOMESTEAD_CERT_SANS:-}"
+      HOMESTEAD_SSH_KEYS: "${HOMESTEAD_SSH_KEYS:-}"
+      HOMESTEAD_PROFILE_POLL_SECS: "3600"
+      # Weekly health check of every PC, in UTC. "off" disables it.
+      HOMESTEAD_HEALTH_SCHEDULE: "${HOMESTEAD_HEALTH_SCHEDULE:-sat 17:00}"
+      HOMESTEAD_SMTP_URL: "${HOMESTEAD_SMTP_URL:-}"
+      HOMESTEAD_EMAIL_FROM: "${HOMESTEAD_EMAIL_FROM:-}"
+      HOMESTEAD_EMAIL_TO: "${HOMESTEAD_EMAIL_TO:-}"
+      HOMESTEAD_DISCORD_WEBHOOK: "${HOMESTEAD_DISCORD_WEBHOOK:-}"
+      RUST_LOG: homestead_server=info,homestead_common=info

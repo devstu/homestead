@@ -1,0 +1,172 @@
+# Homestead
+
+Looks after the PCs in a home from a small server: status, OS and app updates, remote commands and terminal, wake and sleep, and a weekly health check. The server runs in Docker on Linux. Agents exist for Windows and Linux. A macOS agent is planned.
+
+**To install it on Unraid, follow [unraid/README.md](./unraid/README.md).** Read its warnings first: anyone with the admin token has full control of every Windows PC, and the server must not be reachable from the internet.
+
+The rest of this file is for running it another way, and for working on the code.
+
+## Workspace Layout
+
+- `crates/homestead-common` — Versioned JSON WebSocket protocol, Ed25519 challenge-response auth, Windows hostname validator, config structs, and pure-Rust P-256 TLS cert generation & SHA-256 pinning (`rustls` + `rustls-rustcrypto`).
+- `crates/homestead-common/src/os.rs` — Machine OS types and the one list of which commands each OS supports.
+- `crates/homestead-agent` — Agent for each machine. On Linux: systemd service (`homestead-agent`), apt/dnf updates (`src/linux/`), and bash exec and terminal, which are off by default. On Windows: Windows Service (`HomesteadAgent`), resilient outbound WSS with LAN → Tailscale failover, hardware/OS profiler, `run_powershell`, interactive Windows ConPTY shell, SHA-256 verified `self_update` with rollback, and best-effort Windows OpenSSH Server bootstrap.
+- `crates/homestead-server` — Control server (`homestead-server`) + fleet CLI (`homestead`), SQLite persistence (`rusqlite` bundled on Linux, dynamic `winsqlite3.dll` on Windows), and the installer pages.
+- `installer/` — `install.ps1` (Discord/HTTPS one-liner) and `install.cmd` (double-click UAC wrapper for Discord zip); `install.sh` for Linux.
+- `deploy/` — `Dockerfile`, `docker-compose.yml`, and the tests GitHub runs on the image.
+- `unraid/` — Unraid template and setup guide.
+
+## Operating systems and groups
+
+Every machine has an OS type: `windows`, `linux`, or `macos`. The agent reports it. An agent that reports none is an older Windows agent and is treated as Windows. An OS the server does not recognize gets no commands at all.
+
+The server checks the support list in `os.rs` before it sends anything. A command for one unsupported machine is refused. With `--all`, unsupported machines are skipped and shown as skipped, not failed. Linux supports `profile`, `updates`, and, if turned on there, `exec` and `shell`. macOS supports only `profile`. Add to the list when an agent gains a feature.
+
+`exec --all` and `updates --all` go to Windows machines only, because a script fits one shell and PC updates should not touch a server by accident. Add `--os linux` to reach Linux machines instead. Only Windows agents update themselves, so `update --all` skips the rest.
+
+A machine can be in one group. Names are stored in lowercase.
+
+```bash
+homestead group KIDS-PC family           # set; use --clear to remove
+homestead exec --all --group family "hostname"
+homestead profile --all --os linux
+homestead updates --all --os linux       # check only; add install
+```
+
+`--group` and `--os` only work with `--all`. The CLI refuses them if the server is too old to honor them.
+
+## Linux agent
+
+Needs x86_64 and systemd. Install or reinstall:
+
+```bash
+curl -fsSL http://YOUR-SERVER:8744/install.sh | sudo bash
+curl -fsSL http://YOUR-SERVER:8744/install.sh | sudo bash -s -- --label "Server closet"
+```
+
+- By default the server can only read the machine's profile and run OS updates. The agent refuses everything else itself, so a stolen admin token or a hacked server cannot run commands there.
+- To allow `exec` and `shell`, run `sudo homestead-agent remote-commands on` on that machine. Anyone with the admin token then has root there. Use `off` to undo it. Reinstalling keeps the setting. Check it with `sudo homestead-agent status`.
+- To update the agent, run the installer again on that machine. It cannot be updated remotely, because that would let the server run any program as root. The installer itself comes from the server, so run it only while you trust the server.
+- Files: `/usr/local/bin/homestead-agent`, `/var/lib/homestead` (identity and config), `/run/homestead` (scripts, update log).
+- Logs: `journalctl -u homestead-agent`. Remove: `sudo homestead-agent uninstall --purge`. To install again after that, first remove the machine in the dashboard: the server refuses a known machine with a new key.
+- The machine ID combines `/etc/machine-id`, the hardware UUID, and the network card's MAC, so cloned VMs differ. A VM cloned *after* the agent was installed copies the saved identity: run the uninstall command above on the clone, then install again.
+- The LAN IP is the default route's. Docker bridges are ignored.
+
+`homestead updates HOST install` uses apt or dnf. It never removes packages, keeps edited config files, and runs as its own systemd unit, so an agent restart cannot interrupt it. It does not restart services itself, but a package can: updating Docker restarts containers. It reboots only with `--reboot now`, and only if a reboot is needed.
+
+Build it on any machine. The result is one static file:
+
+```bash
+rustup target add x86_64-unknown-linux-musl
+cargo build --release -p homestead-agent --target x86_64-unknown-linux-musl
+```
+
+The server's image already contains this file. To serve your own build instead, see [Your own agent files](#your-own-agent-files).
+
+## Building & Testing on Windows (`x86_64-pc-windows-gnu`)
+
+The entire workspace compiles in 100% pure Rust (no MSVC/MinGW C compiler needed):
+
+```powershell
+# Run all unit + integration tests (after the one-time setup below)
+cargo test --workspace
+
+# Build release binaries
+cargo build --release --workspace
+```
+
+### One-time setup
+
+`rustup` does not install a ready-to-use `dlltool`. `llvm-ar.exe` from `llvm-tools` acts as one when it is named `llvm-dlltool.exe`. Copy it together with its two DLLs:
+
+```powershell
+rustup component add llvm-tools
+$src = "$(rustc --print sysroot)\lib\rustlib\x86_64-pc-windows-gnu\bin"
+$dst = "$env:USERPROFILE\.cargo\bin"
+Copy-Item "$src\llvm-ar.exe" "$dst\llvm-dlltool.exe"
+Copy-Item "$src\libgcc_s_seh-1.dll", "$src\libwinpthread-1.dll" $dst
+```
+
+Then add this to `%USERPROFILE%\.cargo\config.toml`, with your own user name in the paths:
+
+```toml
+[target.x86_64-pc-windows-gnu]
+linker = 'C:\Users\YOU\.rustup\toolchains\stable-x86_64-pc-windows-gnu\lib\rustlib\x86_64-pc-windows-gnu\bin\gcc-ld\ld.lld.exe'
+rustflags = ["-C", "linker-flavor=ld", "-C", 'dlltool=C:\Users\YOU\.cargo\bin\llvm-dlltool.exe']
+```
+
+Repeat the copy step after a Rust update, so the three files match the toolchain.
+
+If a clean build fails with `failed to add native library ... _imports.lib`, `llvm-dlltool.exe` did not start. Run `llvm-dlltool.exe --help; '{0:X8}' -f $LASTEXITCODE`. `C0000135` means a DLL is missing. `C00004BC` means Windows refused to follow a folder link (junction) on the PATH while looking for one. Keeping the DLLs beside the program fixes both. A build that reuses an old `target` folder can hide this.
+
+## Running the server with Docker Compose
+
+Copy `deploy/.env.example` to `deploy/.env` and set `HOMESTEAD_PUBLIC_URLS`. The server will not start without it.
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+Data is kept in `/mnt/user/appdata/homestead`; change that in `docker-compose.yml` if you do not use Unraid. `deploy/.env`, the admin token, the database, and `homestead-setup.zip` hold secrets. Keep them out of Git.
+
+To update, stop the server and copy `homestead.db*` first. Recent data is in `homestead.db-wal`, not `homestead.db`. The server adds any missing database columns when it starts, and an older server can still open that database.
+
+## The Docker image
+
+GitHub builds the image for every pull request that changes code (`.github/workflows/image.yml`). It runs all tests on Linux and Windows, starts the image with only an address set, and installs the image's agent on a real Windows machine.
+
+To publish, set the version in `Cargo.toml`, merge, then push a matching tag:
+
+```bash
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+That publishes `ghcr.io/devstu/homestead` as `0.1.0` and `latest`.
+
+## Testing changes
+
+Most work needs only Rust on any OS. Windows code compiles only on Windows, so GitHub runs `cargo test --workspace` there and on Linux for each pull request. Linux uses bundled SQLite and Windows uses `winsqlite3.dll`, so both need to pass.
+
+## Your own agent files
+
+The image contains a Windows and a Linux agent built from the same source. A `homestead-agent.exe` or `homestead-agent-linux` in the `downloads` folder of the data folder is used instead, and stays in use after server updates until you delete it.
+
+To update agents, run `homestead update HOST` for Windows. For Linux, run the installer again on that machine.
+
+## Jobs for machines that are off
+
+`exec`, `updates`, `winget` and `update` fail when a machine is offline. With `--when-online` they wait instead, on one machine or with `--all`:
+
+```bash
+homestead updates KIDS-PC install --when-online
+homestead exec --all --group family --when-online --expires-hours 72 'Get-Date'
+homestead queue                     # waiting jobs
+homestead cancel JOB_ID
+```
+
+- Jobs wait 24 hours unless `--expires-hours` says otherwise, up to 720. They survive a server restart.
+- A machine's waiting jobs run one at a time, oldest first, as soon as it connects.
+- Reboot, shutdown and sleep cannot wait, and neither can updates with `--reboot now`.
+- A job is never sent twice. If the machine drops off before it answers, the job is marked failed. A machine that has just gone to sleep can still look online for up to 90 seconds, so a job sent then also fails.
+- A waiting agent update fails if the agent file on the server is replaced first. Queue it again.
+
+## Health check
+
+The server checks each Windows PC once a week with the read-only script `health-check/check.ps1`, plus Windows Update and winget lookups. Results are in the dashboard, or:
+
+```bash
+homestead health                    # latest result for every PC
+homestead health KIDS-PC            # details
+homestead health KIDS-PC --run      # check now and wait; also works with --all
+```
+
+- `HOMESTEAD_HEALTH_SCHEDULE` sets the weekly time in UTC, like `sat 17:00`, or `off`. After the first start, the server waits for the next scheduled time.
+- A PC that is off is checked when it is next online that week.
+- One summary email is sent when every PC has been checked, or after 24 hours. PCs that could not be checked are listed. `homestead health --email` sends the latest results right away.
+- Email needs `HOMESTEAD_SMTP_URL`, `HOMESTEAD_EMAIL_FROM` and `HOMESTEAD_EMAIL_TO` in `deploy/.env`. Without them, no summary is sent.
+- A check that does not finish is red. It is retried up to three times that week, at least an hour apart.
+- The script is built into the server, so changes to `check.ps1` need a server update.
+
+## License
+
+[MIT](./LICENSE). The image lists the licenses of the libraries it uses in `/usr/local/share/homestead/LICENSES.txt`.

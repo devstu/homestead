@@ -1,0 +1,12 @@
+/target/
+/dist/
+*.zip
+*.exe
+*.db
+*.db-*
+*.token
+.env
+*.bak
+*.bak-*
+/health-check/reports/
+.DS_Store

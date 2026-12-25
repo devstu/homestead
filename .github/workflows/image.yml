@@ -1,0 +1,113 @@
+# Builds the Docker image, with the Windows and Linux agents inside, and tests it.
+# Pull requests only build and test. A tag like v0.1.0 also publishes the tested image.
+name: Image
+
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace
+      - if: runner.os == 'Windows'
+        run: cargo build --locked -p homestead-server --bins
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-server
+          path: |
+            target/debug/homestead-server.exe
+            target/debug/homestead.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          load: true
+          tags: homestead-server:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - run: deploy/test-image.sh homestead-server:test agents
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agents
+          path: agents/
+          if-no-files-found: error
+          retention-days: 1
+      - if: github.ref_type == 'tag'
+        run: docker save homestead-server:test | gzip > image.tar.gz
+      - if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+
+  # The agent from the image, on a real Windows machine.
+  install:
+    needs: [test, image]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+      - shell: pwsh
+        run: deploy/test-install.ps1 -Agent agents/homestead-agent.exe -Bin windows-server
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version in Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the image that was tested
+        run: |
+          docker load < image.tar.gz
+          for tag in "${GITHUB_REF_NAME#v}" latest; do
+            docker tag homestead-server:test "ghcr.io/$GITHUB_REPOSITORY:$tag"
+            docker push "ghcr.io/$GITHUB_REPOSITORY:$tag"
+          done

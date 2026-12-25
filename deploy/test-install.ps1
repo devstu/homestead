@@ -1,0 +1,93 @@
+# Installs the Windows agent the way a new owner would, then runs a command on this PC through the server.
+# For throwaway Windows machines only: it installs a service that takes remote commands.
+# usage: test-install.ps1 -Agent homestead-agent.exe -Bin FOLDER   (FOLDER holds homestead-server.exe and homestead.exe)
+param([Parameter(Mandatory)][string]$Agent, [Parameter(Mandatory)][string]$Bin)
+$ErrorActionPreference = "Stop"
+
+$data = Join-Path ([IO.Path]::GetTempPath()) "homestead-install-test"
+$env:HOMESTEAD_DATA_DIR = $data
+$env:HOMESTEAD_BIND = "127.0.0.1"
+$env:HOMESTEAD_PUBLIC_URLS = "https://127.0.0.1:8743"
+$env:HOMESTEAD_AGENT_BINARY = (Resolve-Path $Agent).Path
+$env:HOMESTEAD_HEALTH_SCHEDULE = "off"
+$server = Start-Process (Join-Path $Bin "homestead-server.exe") -PassThru -NoNewWindow
+$cli = Join-Path $Bin "homestead.exe"
+
+function Wait-For([string]$What, [scriptblock]$Check) {
+    foreach ($i in 1..30) {
+        try { if (& $Check) { return } } catch {}
+        Start-Sleep 1
+    }
+    throw "timed out waiting for $What"
+}
+
+# An ordinary account on this PC, like a child's.
+$login = [pscredential]::new("hs-child", (ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force))
+New-LocalUser $login.UserName -Password $login.Password | Out-Null
+Add-LocalGroupMember -SID S-1-5-32-545 -Member $login.UserName
+function Invoke-AsChild([string]$Command) {
+    (Start-Process cmd.exe "/c $Command" -Credential $login -WorkingDirectory C:\ -WindowStyle Hidden -Wait -PassThru).ExitCode
+}
+$folder = "C:\ProgramData\Homestead"
+
+try {
+    Wait-For "the server" { Invoke-RestMethod http://127.0.0.1:8744/health }
+    $env:HOMESTEAD_SERVER = "https://127.0.0.1:8743"
+    $env:HOMESTEAD_ADMIN_TOKEN = (Get-Content "$data\admin.token" -Raw).Trim()
+    $env:HOMESTEAD_TLS_SHA256 = (Get-Content "$data\certs\server.sha256" -Raw).Trim()
+
+    # Windows PowerShell, because that is what a home PC has.
+    Invoke-WebRequest http://127.0.0.1:8744/install.ps1 -OutFile "$data\install.ps1" -UseBasicParsing
+    $install = { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$data\install.ps1" -NonInteractive -Label "Install test" }
+
+    # Files planted before the install must stop it. This also proves that the account can write there by default.
+    if (Invoke-AsChild "mkdir $folder && echo x > $folder\powershell.exe") { throw "the test account could not plant a file" }
+    & $install
+    if (-not $LASTEXITCODE -or (Test-Path "$folder\homestead-agent.exe")) { throw "installed into another account's folder" }
+    Remove-Item $folder -Recurse -Force
+    New-Item -ItemType Directory $folder | Out-Null
+    if (Invoke-AsChild "echo x > $folder\powershell.exe") { throw "the test account could not plant a file" }
+    & $install
+    if (-not $LASTEXITCODE -or (Test-Path "$folder\homestead-agent.exe")) { throw "installed next to another account's file" }
+    Remove-Item $folder -Recurse -Force
+
+    & $install
+    if ($LASTEXITCODE) { throw "the installer failed with exit code $LASTEXITCODE" }
+
+    $pc = $env:COMPUTERNAME
+    Wait-For "a command to run on $pc" {
+        $script:reply = (& $cli exec $pc '"ran as $(whoami) on $env:COMPUTERNAME"' 2>&1) -join "`n"
+        $script:reply -match "ran as nt authority\\system on $pc"
+    }
+    Write-Host $script:reply
+
+    function Assert-Locked([string]$When) {
+        Invoke-AsChild "echo x > $folder\planted.dll" | Out-Null
+        if (Test-Path "$folder\planted.dll") { throw "$When, an ordinary account can add files to the agent's folder" }
+        foreach ($file in "homestead.toml", "agent.key") {
+            if (-not (Invoke-AsChild "type $folder\$file")) { throw "$When, an ordinary account can read $file" }
+        }
+    }
+    Assert-Locked "after installing"
+    # A PC set up by an older version: starting the new agent must lock the folder.
+    icacls $folder /reset /T /Q | Out-Null
+    if (Invoke-AsChild "type $folder\homestead.toml") { throw "the folder was not unlocked for the test" }
+    Restart-Service HomesteadAgent
+    Wait-For "the agent to lock its folder" { Invoke-AsChild "type $folder\homestead.toml" }
+    Assert-Locked "after starting the agent"
+    Wait-For "the agent to reconnect" { (& $cli exec $pc '"back"' 2>&1) -match "back" }
+
+    & $cli list
+    if ($LASTEXITCODE) { throw "homestead list failed" }
+    Write-Host "OK: installed, connected, ran a command, and kept an ordinary account out"
+} catch {
+    Write-Host "Last reply: $script:reply"
+    Get-Service HomesteadAgent -ErrorAction SilentlyContinue | Format-List Name, Status
+    throw
+} finally {
+    if (Test-Path C:\ProgramData\Homestead\homestead-agent.exe) {
+        & C:\ProgramData\Homestead\homestead-agent.exe uninstall
+    }
+    Stop-Process $server -Force -ErrorAction SilentlyContinue
+    Remove-LocalUser $login.UserName -ErrorAction SilentlyContinue
+}

@@ -1,0 +1,75 @@
+# Homestead on Unraid
+
+Homestead looks after the Windows PCs in your home from your Unraid server. You get a dashboard with each PC's status, and can install updates, run commands, wake or sleep PCs, and see a weekly health check.
+
+You need Unraid on an Intel or AMD processor, the `homestead.xml` file that came with this guide, and administrator access to each PC.
+
+## Know this first
+
+- **It has full control of your PCs.** Anyone with the admin token can run anything on them as administrator. Keep the token private, and tell the people who use those PCs.
+- **Keep it at home.** Never forward its ports on your router. The installer page has no password and gives out the code that lets a PC join. To use the dashboard while away, use Tailscale or another VPN.
+- **Any device on your network can join as a PC.** It gets no control over your real PCs, but it receives whatever you send to all PCs, so do not put passwords in those commands. Remove any PC you do not recognize. Set up PCs only on a network you trust, because the installer page is not encrypted.
+- **The agent is not signed.** Windows may warn you about it. On Windows 11, a feature called Smart App Control blocks it completely until you turn it off, and some versions of Windows cannot turn it back on without a reset. The installer checks for this and stops before changing anything.
+
+## 1. Give Unraid a fixed IP address
+
+Reserve an address for Unraid in your router, or set a static one under **Settings > Network Settings**. The address is built into every PC's setup. If it changes later, the PCs lose contact and you have to run the installer on each one again.
+
+## 2. Add the template
+
+1. Copy `homestead.xml` into your `appdata` share.
+2. Open the Unraid terminal (the `>_` icon at the top right) and run:
+
+```bash
+mv /mnt/user/appdata/homestead.xml /boot/config/plugins/dockerMan/templates-user/my-homestead.xml
+```
+
+## 3. Start the server
+
+1. On the **Docker** tab, click **Add Container**.
+2. Under **Template**, choose **homestead**.
+3. Set **Server address** to `https://`, your Unraid IP address, then `:8743`. For example: `https://192.168.1.10:8743`.
+4. Click **Apply**. Turn on **Autostart** for the container afterward.
+
+If the container stops right away, click its icon and then **Logs**. The last line says which setting is wrong.
+
+## 4. Sign in
+
+1. In the Unraid terminal, show your admin token:
+
+```bash
+cat /mnt/user/appdata/homestead/admin.token
+```
+
+2. Open `https://YOUR-UNRAID-IP:8743`. Your browser warns about the certificate, because the server made its own. Continue anyway.
+3. Paste the token. Save it in your password manager.
+
+## 5. Add your PCs
+
+On each PC, open `http://YOUR-UNRAID-IP:8744` and follow the page. It takes about a minute. Start with one PC and check that it appears in the dashboard before you do the rest.
+
+Waking a sleeping PC over the network works only if Wake-on-LAN is turned on in that PC's BIOS and network card settings.
+
+If you delete the agent's folder or reinstall it from scratch, the installer may say the PC is already enrolled with a different key. Remove that PC in the dashboard, then run the installer again.
+
+## Updating
+
+1. **Server:** on the **Docker** tab, click **Check for Updates**, then update homestead.
+2. **PCs:** in the dashboard, open **Fleet Actions & Enrollment** and click **Self-Update All**. PCs that are off are not updated, so repeat it when they are on.
+
+Do the server first. The new agent comes with it.
+
+## Backing up
+
+Back up `/mnt/user/appdata/homestead`. It holds the server's identity, which every PC checks. If you lose it, start again at step 3 and run the installer on every PC.
+
+## Removing
+
+On each PC, open PowerShell as administrator and run:
+
+```powershell
+& "C:\ProgramData\Homestead\homestead-agent.exe" uninstall
+Remove-Item "C:\ProgramData\Homestead" -Recurse
+```
+
+Then remove the container in Unraid and delete its `appdata` folder.

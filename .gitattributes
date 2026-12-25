@@ -1,0 +1,2 @@
+# Embedded in Linux binaries and served to Linux machines, so never CRLF, even on Windows.
+*.sh text eol=lf

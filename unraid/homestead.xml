@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>homestead</Name>
+  <Repository>ghcr.io/devstu/homestead:latest</Repository>
+  <Registry>https://ghcr.io/devstu/homestead</Registry>
+  <Network>host</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Overview>Looks after the Windows PCs in your home: status, Windows Update, app updates, remote commands, wake and sleep, and a weekly health check.&#xD;
+&#xD;
+Give this server a fixed IP address first. For home networks only: do not forward its ports to the internet.</Overview>
+  <Category>Tools:System Network:Management</Category>
+  <WebUI>https://[IP]:[PORT:8743]/</WebUI>
+  <Config Name="Server address" Target="HOMESTEAD_PUBLIC_URLS" Default="" Mode="" Description="Required. The address your PCs use to reach this server: https://, this server's fixed IP address, then :8743. Example: https://192.168.1.10:8743. You can add a second address, such as a Tailscale one, after a comma." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Data folder" Target="/data" Default="/mnt/user/appdata/homestead" Mode="rw" Description="Holds the database, the admin token and the server's identity. Include it in your backups. If it is lost, every PC must be set up again." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/homestead</Config>
+  <Config Name="Health check time" Target="HOMESTEAD_HEALTH_SCHEDULE" Default="sat 17:00" Mode="" Description="Weekly check of every PC. Day and time in UTC, like: sat 17:00. Use off to turn it off." Type="Variable" Display="always" Required="false" Mask="false">sat 17:00</Config>
+  <Config Name="Discord webhook" Target="HOMESTEAD_DISCORD_WEBHOOK" Default="" Mode="" Description="Optional. A Discord webhook address for alerts, such as a PC running out of disk space." Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Email: SMTP address" Target="HOMESTEAD_SMTP_URL" Default="" Mode="" Description="Optional. Emails the weekly health summary. Fill in all three email settings or none. Example: smtp://smtp.example.com:587" Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Email: from" Target="HOMESTEAD_EMAIL_FROM" Default="" Mode="" Description="Optional. The address the health summary comes from." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Email: to" Target="HOMESTEAD_EMAIL_TO" Default="" Mode="" Description="Optional. Who gets the health summary. Separate several addresses with commas." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="SSH public keys" Target="HOMESTEAD_SSH_KEYS" Default="" Mode="" Description="Optional. Keys to install on every PC, separated by |. Whoever holds a matching private key can log in as administrator." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Main port" Target="HOMESTEAD_TLS_PORT" Default="8743" Mode="" Description="Change only if another program uses 8743. Use the same number in Server address." Type="Variable" Display="advanced" Required="true" Mask="false">8743</Config>
+  <Config Name="Installer port" Target="HOMESTEAD_HTTP_BOOTSTRAP_PORT" Default="8744" Mode="" Description="PCs download the installer here. Change only if another program uses 8744." Type="Variable" Display="advanced" Required="true" Mask="false">8744</Config>
+</Container>
