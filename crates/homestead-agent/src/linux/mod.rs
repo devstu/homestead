@@ -75,9 +75,7 @@ mod platform {
     use tokio::sync::mpsc;
 
     use crate::bash::run_bash_script;
-
-    /// Scripts, logs, and the connected marker. Cleared at boot.
-    const RUN_DIR: &str = "/run/homestead";
+    use crate::connected::RUN_DIR;
 
     static DNF_REBOOT_NEEDED: AtomicBool = AtomicBool::new(false);
 
@@ -171,31 +169,6 @@ mod platform {
                     .any(|l| l == "active")
             });
         (installed, installed && running)
-    }
-
-    fn connected_marker() -> PathBuf {
-        Path::new(RUN_DIR).join("connected")
-    }
-
-    /// Record that this agent has authenticated. The installer waits for it.
-    pub fn mark_connected() {
-        let _ = fs::create_dir_all(RUN_DIR);
-        let _ = fs::write(connected_marker(), "");
-    }
-
-    pub fn clear_connected() {
-        let _ = fs::remove_file(connected_marker());
-    }
-
-    pub fn wait_until_connected(timeout: Duration) -> bool {
-        let deadline = std::time::Instant::now() + timeout;
-        while std::time::Instant::now() < deadline {
-            if connected_marker().exists() {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(250));
-        }
-        false
     }
 
     fn write_script(name: &str, body: &str) -> Result<PathBuf> {
