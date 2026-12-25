@@ -48,6 +48,8 @@ cat /mnt/user/appdata/homestead/admin.token
 1. On the PC, open `http://YOUR-UNRAID-IP:8744` and follow the page. It takes about a minute, and ends by showing an approval code such as `K7QF-2MXB`.
 2. In the dashboard, find the same code under **Waiting for Your Approval** and click **Approve**. If the codes differ, click **Reject**.
 
+![A new PC waiting for approval, with its code and the Approve and Reject buttons](../docs/screenshots/approve.png)
+
 The PC connects within a minute. Do one PC first and check that it shows as online before you do the rest.
 
 Waking a sleeping PC over the network works only if Wake-on-LAN is turned on in that PC's BIOS and network card settings.
@@ -55,6 +57,8 @@ Waking a sleeping PC over the network works only if Wake-on-LAN is turned on in 
 If you delete the agent's folder or reinstall it from scratch, the installer may say the PC is already enrolled with a different key. Remove that PC in the dashboard, then run the installer again and approve it again.
 
 ## Updating
+
+![The dashboard's notice that a new version is available](../docs/screenshots/update.png)
 
 The dashboard tells you when a new version is available and what changed. Then, on Unraid's **Docker** tab, click **Check for Updates** and update homestead.
 

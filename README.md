@@ -4,7 +4,40 @@ Looks after the PCs in a home from a small server: status, OS and app updates, r
 
 **To install it on Unraid, follow [unraid/README.md](./unraid/README.md).** Read its warnings first: anyone with the admin token has full control of every Windows PC, and the server must not be reachable from the internet.
 
-The rest of this file is for running it another way, and for working on the code.
+![The dashboard, listing six machines with their status, health, hardware and last contact](./docs/screenshots/dashboard.png)
+
+The household in these screenshots is made up.
+
+## Features
+
+- **See every PC in one place:** who is signed in, free disk space, hardware, installed apps, waiting restarts, and when it was last on.
+- **Weekly health check:** drive health, crashes, antivirus, firewall, missing updates and backups, each graded green, yellow or red. If you set up email, it sends you a summary.
+- **Updates:** check for and install Windows updates, and update or install apps with winget, on one PC or all of them.
+- **Fix things from your chair:** run PowerShell, open a terminal, copy files, rename a PC, or make it show a message so you know which one it is.
+- **Power:** wake, sleep, restart or shut down a PC.
+- **PCs that are off:** a job can wait and run when the PC is next on.
+- **Alerts:** if you set it up, a Discord message when a PC runs low on disk space, has its antivirus turned off, needs updates, or goes on or off.
+- **You decide who joins:** a new PC gets nothing until you approve it, and a code shows that it is the PC you set up.
+- **Keeps itself current:** the dashboard tells you about new versions. After you update the server, the PCs update themselves, one at a time.
+- **Command line:** the `homestead` tool does most of this from a terminal or a script.
+
+Linux machines can report their status and install OS updates. Commands and the terminal are off there until you turn them on. The rest is for Windows.
+
+### Health check
+
+![The health check of one PC, with four yellow results and the rest green](./docs/screenshots/health.png)
+
+### Commands and updates for every PC
+
+![The page for running commands, OS updates and app updates on all PCs](./docs/screenshots/actions.png)
+
+### Approving a new PC
+
+![A new PC waiting for approval, with its code and the Approve and Reject buttons](./docs/screenshots/approve.png)
+
+## About this file
+
+The rest of this file is for running Homestead another way, and for working on the code.
 
 ## Workspace Layout
 
