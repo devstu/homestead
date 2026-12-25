@@ -2,7 +2,7 @@
 
 Homestead looks after the Windows PCs in your home from your Unraid server. You get a dashboard with each PC's status, and can install updates, run commands, wake or sleep PCs, and see a weekly health check.
 
-You need Unraid on an Intel or AMD processor, the `homestead.xml` file that came with this guide, and administrator access to each PC.
+You need Unraid on an Intel or AMD processor, and administrator access to each PC.
 
 ## Know this first
 
@@ -17,11 +17,10 @@ Reserve an address for Unraid in your router, or set a static one under **Settin
 
 ## 2. Add the template
 
-1. Copy `homestead.xml` into your `appdata` share.
-2. Open the Unraid terminal (the `>_` icon at the top right) and run:
+Open the Unraid terminal (the `>_` icon at the top right) and run:
 
 ```bash
-mv /mnt/user/appdata/homestead.xml /boot/config/plugins/dockerMan/templates-user/my-homestead.xml
+curl -fL -o /boot/config/plugins/dockerMan/templates-user/my-homestead.xml https://raw.githubusercontent.com/devstu/homestead/main/unraid/homestead.xml
 ```
 
 ## 3. Start the server
