@@ -24,15 +24,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --workspace
-      - if: runner.os == 'Windows'
+      - if: runner.os != 'Linux'
         run: cargo build --locked -p homestead-server --bins
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-server
+          path: |
+            target/debug/homestead-server
+            target/debug/homestead
+          if-no-files-found: error
+          retention-days: 1
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
         with:
@@ -43,11 +52,41 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The Mac agent, for Apple silicon and Intel in one file.
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release -p homestead-agent --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: |
+          mkdir agents
+          lipo -create target/*-apple-darwin/release/homestead-agent -output agents/homestead-agent-macos
+          # Macs with Apple silicon refuse a program without a signature. This one names no developer.
+          codesign --force --sign - agents/homestead-agent-macos
+          codesign --verify --strict --verbose agents/homestead-agent-macos
+          lipo -info agents/homestead-agent-macos
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac-agent
+          path: agents/homestead-agent-macos
+          if-no-files-found: error
+          retention-days: 1
+
   image:
+    needs: mac
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac-agent
+          path: deploy
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -58,6 +97,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: deploy/test-image.sh homestead-server:test agents
+      - name: Install the image's Linux agent on this machine
+        run: |
+          mkdir bin
+          id=$(docker create homestead-server:test)
+          docker cp "$id:/usr/local/bin/homestead-server" bin/
+          docker cp "$id:/usr/local/bin/homestead" bin/
+          docker rm "$id"
+          deploy/test-install.sh agents bin
       - name: Get the agent that PCs have now, to test updating it
         run: |
           mkdir agents/published
@@ -90,9 +137,23 @@ jobs:
       - shell: pwsh
         run: deploy/test-install.ps1 -Agent agents/homestead-agent.exe -Published agents/published/homestead-agent.exe -Bin windows-server
 
+  # The Mac agent, on a real Mac.
+  install-mac:
+    needs: [test, mac]
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mac-*
+      - run: |
+          chmod +x mac-server/*
+          deploy/test-install.sh mac-agent mac-server
+
   publish:
     if: github.ref_type == 'tag'
-    needs: install
+    needs: [install, install-mac]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

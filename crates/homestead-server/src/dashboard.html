@@ -875,7 +875,7 @@
             <span id="discordOneLiner">Loading...</span>
             <button class="sm" id="btnCopyOneLiner">Copy</button>
           </div>
-          <div class="dim" style="margin:10px 0 6px">Linux (x86_64 with systemd), in a terminal:</div>
+          <div class="dim" style="margin:10px 0 6px">Mac, or Linux (x86_64 with systemd), in a terminal:</div>
           <div class="one-liner">
             <span id="linuxOneLiner">Loading...</span>
             <button class="sm" id="btnCopyLinuxOneLiner">Copy</button>
@@ -3598,7 +3598,7 @@
 
   // Enrollment / tokens / SSH config buttons
   $('btnCopyInstallUrl').addEventListener('click', () => copyText($('shareInstallUrl').textContent, 'Install guide URL'));
-  $('btnCopyLinuxOneLiner').addEventListener('click', () => copyText($('linuxOneLiner').textContent, 'Linux one-liner'));
+  $('btnCopyLinuxOneLiner').addEventListener('click', () => copyText($('linuxOneLiner').textContent, 'Mac and Linux one-liner'));
   $('btnCopyOneLiner').addEventListener('click', () => copyText($('discordOneLiner').textContent, 'One-liner'));
   $('btnCopySsh').addEventListener('click', () => copyText($('sshConfigBox').textContent, 'SSH config'));
   $('btnRefreshSsh').addEventListener('click', loadEnrollmentPanel);

@@ -2559,8 +2559,12 @@ async fn agent_downloads_are_per_os_and_never_fall_back_to_the_exe() {
         }
     }
 
-    let no_agent = http.get(format!("{}/install.sh", srv.http_base)).send().await.unwrap();
-    assert_eq!(no_agent.status(), 404);
+    let install_sh = async || {
+        let resp = http.get(format!("{}/install.sh", srv.http_base)).send().await.unwrap();
+        resp.text().await.unwrap()
+    };
+    let script = install_sh().await;
+    assert!(script.contains("linux_sha256=''") && script.contains("macos_sha256=''"));
 
     // An agent that came with the server is served until the owner publishes another.
     std::fs::create_dir_all(srv.data_dir.join("bundled")).unwrap();
@@ -2574,9 +2578,10 @@ async fn agent_downloads_are_per_os_and_never_fall_back_to_the_exe() {
     let resp = get(&srv.http_base, "homestead-agent-linux").await.unwrap();
     assert_eq!(resp.headers()["X-Homestead-SHA256"], hash.as_str());
     assert_eq!(resp.bytes().await.unwrap().as_ref(), b"ELF-FAKE");
-    let script = http.get(format!("{}/install.sh", srv.http_base)).send().await.unwrap();
-    let script = script.text().await.unwrap();
-    assert!(script.contains(&hash) && script.contains(&srv.enroll_token));
+    std::fs::write(srv.data_dir.join("bundled/homestead-agent-macos"), b"MACHO-BUNDLED").unwrap();
+    let script = install_sh().await;
+    assert!(script.contains(&format!("linux_sha256='{hash}'")) && script.contains(&srv.enroll_token));
+    assert!(script.contains(&format!("macos_sha256='{}'", sha256_hex(b"MACHO-BUNDLED"))));
     assert!(!script.contains("__HOMESTEAD_"), "unfilled placeholder");
     let sum = get(&srv.http_base, "homestead-agent-linux.sha256").await.unwrap().text().await.unwrap();
     assert_eq!(sum, format!("{hash}  homestead-agent-linux\n"));

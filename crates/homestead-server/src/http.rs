@@ -813,28 +813,22 @@ pub(crate) fn load_agent_binary(
 }
 
 fn render_install_ps1(state: &AppState) -> String {
-    let agent_sha = load_agent_binary(state, OsType::Windows)
-        .map(|(_, h)| h)
-        .unwrap_or_default();
-    render_installer(state, INSTALL_PS1_TEMPLATE, "homestead-agent.exe", &agent_sha)
+    render_installer(state, INSTALL_PS1_TEMPLATE)
 }
 
-fn render_installer(
-    state: &AppState,
-    template: &str,
-    agent_file: &str,
-    agent_sha: &str,
-) -> String {
+/// Empty if the server has no agent for this OS.
+fn agent_sha256(state: &AppState, os: OsType) -> String {
+    load_agent_binary(state, os).map(|(_, sha)| sha).unwrap_or_default()
+}
+
+fn render_installer(state: &AppState, template: &str) -> String {
     let server_urls = state.public_server_urls.join(",");
     let download_base = state
         .public_download_base_url
         .clone()
         .or_else(|| state.public_server_urls.first().cloned())
         .unwrap_or_else(|| format!("https://127.0.0.1:{}", state.tls_port));
-    let download_url = format!(
-        "{}/downloads/{agent_file}",
-        download_base.trim_end_matches('/')
-    );
+    let downloads = format!("{}/downloads", download_base.trim_end_matches('/'));
     let enroll_token = state
         .db
         .active_enrollment_token_plaintext()
@@ -845,8 +839,10 @@ fn render_installer(
 
     template
         .replace("__HOMESTEAD_SERVER_URLS__", &server_urls)
-        .replace("__HOMESTEAD_DOWNLOAD_URL__", &download_url)
-        .replace("__HOMESTEAD_AGENT_SHA256__", agent_sha)
+        .replace("__HOMESTEAD_DOWNLOADS__", &downloads)
+        .replace("__HOMESTEAD_WINDOWS_SHA256__", &agent_sha256(state, OsType::Windows))
+        .replace("__HOMESTEAD_LINUX_SHA256__", &agent_sha256(state, OsType::Linux))
+        .replace("__HOMESTEAD_MACOS_SHA256__", &agent_sha256(state, OsType::Macos))
         .replace("__HOMESTEAD_TLS_SHA256__", &state.tls_cert_sha256)
         .replace("__HOMESTEAD_ENROLL_TOKEN__", &enroll_token)
         .replace("__HOMESTEAD_SSH_KEYS__", &ssh_keys)
@@ -865,17 +861,9 @@ async fn serve_install_ps1(State(state): State<AppState>) -> Response {
     installer_response(render_install_ps1(&state))
 }
 
-/// 404 until the Linux agent has been published, so `curl -f` stops there.
+/// For Macs and Linux. The script itself says so if the server has no agent for the machine it runs on.
 async fn serve_install_sh(State(state): State<AppState>) -> Response {
-    match load_agent_binary(&state, OsType::Linux) {
-        Ok((_, sha)) => installer_response(render_installer(
-            &state,
-            INSTALL_SH_TEMPLATE,
-            "homestead-agent-linux",
-            &sha,
-        )),
-        Err(err) => err.into_response(),
-    }
+    installer_response(render_installer(&state, INSTALL_SH_TEMPLATE))
 }
 
 /// Serve `/downloads/<agent file>` and `/downloads/<agent file>.sha256` for each OS.

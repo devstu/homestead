@@ -357,19 +357,22 @@
     </ol>
   </section>
 
-  <!-- LINUX -->
+  <!-- MAC AND LINUX -->
   <section class="card">
     <div class="card-head">
-      <h2 class="card-title">Linux</h2>
-      <span class="tag alt">x86_64 with systemd</span>
+      <h2 class="card-title">Mac and Linux</h2>
+      <span class="tag alt">Linux: x86_64 with systemd</span>
     </div>
     <p style="margin-top:0;color:var(--muted)">
-      Run this in a terminal. It installs a systemd service, <code>homestead-agent</code>, that runs as root. Homestead can then read the machine's status and install OS updates, but not run other commands there. To add a label, end the command with <code>bash -s -- --label "Server closet"</code>.
+      Run this in Terminal and enter the password you use to log in. Nothing shows while you type it. On a Mac, you need an administrator account. When it is done, it shows a code: approve the machine in the dashboard, as in step 5 above.
     </p>
     <div class="cmd-box">
       <span class="cmd-text" id="linuxCmd">curl -fsSL __HOMESTEAD_PRIMARY_BASE__/install.sh | sudo bash</span>
       <button class="primary" data-copy-target="linuxCmd">Copy Command</button>
     </div>
+    <p style="color:var(--muted)">
+      It installs a background service, <code>homestead-agent</code>, that runs as root. On a Mac, Homestead can then read its status and nothing else. macOS may show a notice that a background item was added. On Linux, Homestead can also install OS updates, but not run other commands. To add a label, end the command with <code>bash -s -- --label "Kitchen"</code>.
+    </p>
   </section>
 
   <!-- FAQ / TROUBLESHOOTING -->

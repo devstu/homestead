@@ -26,6 +26,12 @@ FROM source AS linux-agent
 RUN rustup target add x86_64-unknown-linux-musl
 RUN cargo build --locked --release -p homestead-agent --target x86_64-unknown-linux-musl
 
+# The Mac agent can only be built on a Mac. GitHub builds it there and puts it in deploy/ first. Without that file,
+# the image has no Mac agent and the installer says so on Macs.
+FROM debian:bookworm-slim AS mac-agent
+COPY deploy/licenses.py deploy/homestead-agent-macos* /deploy/
+RUN mkdir /agents && if [ -f /deploy/homestead-agent-macos ]; then install -m 755 /deploy/homestead-agent-macos /agents/; fi
+
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -38,6 +44,7 @@ COPY --from=licenses /LICENSES.txt /usr/local/share/homestead/
 COPY --from=server /src/target/release/homestead-server /src/target/release/homestead /usr/local/bin/
 COPY --from=windows-agent /src/target/x86_64-pc-windows-gnu/release/homestead-agent.exe /usr/local/share/homestead/agents/
 COPY --from=linux-agent /src/target/x86_64-unknown-linux-musl/release/homestead-agent /usr/local/share/homestead/agents/homestead-agent-linux
+COPY --from=mac-agent /agents/ /usr/local/share/homestead/agents/
 
 ENV HOMESTEAD_DATA_DIR=/data \
     HOMESTEAD_BIND=0.0.0.0 \
