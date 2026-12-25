@@ -52,6 +52,8 @@ cat /mnt/user/appdata/homestead/admin.token
 
 The PC connects within a minute. Do one PC first and check that it shows as online before you do the rest.
 
+For a Mac, open the same page on the Mac and use the command under **Mac and Linux**. Homestead can only read a Mac's status. A Mac does not update its agent by itself: run the same command again when you want a newer one.
+
 Waking a sleeping PC over the network works only if Wake-on-LAN is turned on in that PC's BIOS and network card settings.
 
 If you delete the agent's folder or reinstall it from scratch, the installer may say the PC is already enrolled with a different key. Remove that PC in the dashboard, then run the installer again and approve it again.

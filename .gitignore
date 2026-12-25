@@ -10,3 +10,4 @@
 *.bak-*
 /health-check/reports/
 .DS_Store
+/deploy/homestead-agent-macos

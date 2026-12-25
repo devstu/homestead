@@ -21,7 +21,7 @@ The household in these screenshots is made up.
 - **Keeps itself current:** the dashboard tells you about new versions. After you update the server, the PCs update themselves, one at a time.
 - **Command line:** the `homestead` tool does most of this from a terminal or a script.
 
-Linux machines can report their status and install OS updates. Commands and the terminal are off there until you turn them on. The rest is for Windows.
+Linux machines can report their status and install OS updates. Commands and the terminal are off there until you turn them on. Macs only report their status. The rest is for Windows.
 
 ### Health check
 
@@ -45,7 +45,7 @@ The rest of this file is for running Homestead another way, and for working on t
 - `crates/homestead-common/src/os.rs` — Machine OS types and the one list of which commands each OS supports.
 - `crates/homestead-agent` — Agent for each machine. On Linux: systemd service (`homestead-agent`), apt/dnf updates (`src/linux/`), and bash exec and terminal, which are off by default. On Windows: Windows Service (`HomesteadAgent`), resilient outbound WSS with LAN → Tailscale failover, hardware/OS profiler, `run_powershell`, interactive Windows ConPTY shell, SHA-256 verified `self_update` with rollback, and best-effort Windows OpenSSH Server bootstrap.
 - `crates/homestead-server` — Control server (`homestead-server`) + fleet CLI (`homestead`), SQLite persistence (`rusqlite` bundled on Linux, dynamic `winsqlite3.dll` on Windows), and the installer pages.
-- `installer/` — `install.ps1` (Discord/HTTPS one-liner) and `install.cmd` (double-click UAC wrapper for Discord zip); `install.sh` for Linux.
+- `installer/` — `install.ps1` (Discord/HTTPS one-liner) and `install.cmd` (double-click UAC wrapper for Discord zip); `install.sh` for Macs and Linux.
 - `deploy/` — `Dockerfile`, `docker-compose.yml`, and the tests GitHub runs on the image.
 - `unraid/` — Unraid template and setup guide.
 
@@ -112,20 +112,22 @@ The server's image already contains this file. To serve your own build instead, 
 
 It reports the Mac's status: model, macOS version, disk space, users, addresses, whether Remote Login is on, and how many updates the Mac last found. It runs nothing the server sends, and there is no setting to change that.
 
-The server does not hand out a Mac agent yet, so build it on a Mac and install it by hand. Take the server addresses, fingerprint and token from `http://YOUR-SERVER:8744/install.sh`; give `--server` once for each address. Then approve the Mac in the dashboard.
+Install or reinstall, from an administrator account, on Apple silicon or Intel:
 
 ```bash
-cargo build --release -p homestead-agent
-sudo install -d /usr/local/bin
-sudo install -o root -g wheel -m 755 target/release/homestead-agent /usr/local/bin/homestead-agent
-sudo /usr/local/bin/homestead-agent install --no-ssh --label "My Mac" \
-  --server https://SERVER:8743 --tls-sha256 FINGERPRINT --token TOKEN
+curl -fsSL http://YOUR-SERVER:8744/install.sh | sudo bash
+curl -fsSL http://YOUR-SERVER:8744/install.sh | sudo bash -s -- --label "Kitchen Mac"
 ```
 
-- To update it, run the same commands again. The Mac keeps its identity.
-- Files: `/usr/local/bin/homestead-agent`, `/Library/Application Support/Homestead` (identity and config), `/Library/LaunchDaemons/homestead-agent.plist`.
+Then approve the Mac in the dashboard.
+
+- To update it, run the installer again on that Mac. The Mac keeps its identity.
+- Files: `/Library/Application Support/Homestead` (the agent, identity and config), `/Library/LaunchDaemons/homestead-agent.plist`, and a link at `/usr/local/bin/homestead-agent`. The agent is not in `/usr/local/bin` itself, because Homebrew gives that folder to an ordinary user on some Macs.
 - Log: `/var/log/homestead-agent.log`. The agent empties it when it passes 5 MB. Remove: `sudo homestead-agent uninstall --purge`.
 - A sleeping Mac shows as offline.
+- The agent has no Apple developer signature. The installer checks its hash instead.
+
+It can only be built on a Mac, so GitHub builds it and puts it in the image. An image you build yourself has no Mac agent, unless you first put one at `deploy/homestead-agent-macos`.
 
 ## Building & Testing on Windows (`x86_64-pc-windows-gnu`)
 
@@ -177,25 +179,25 @@ To update, stop the server and copy `homestead.db*` first. Recent data is in `ho
 
 ## The Docker image
 
-GitHub builds the image for every pull request that changes code (`.github/workflows/image.yml`). It runs all tests on Linux and Windows, starts the image with only an address set, and installs the image's agent on a real Windows machine.
+GitHub builds the image for every pull request that changes code (`.github/workflows/image.yml`). It runs all tests on Linux, Windows and macOS, starts the image with only an address set, and installs the image's agents on real Windows, Linux and Mac machines.
 
 To publish, set the version in `Cargo.toml`, merge, then push a matching tag:
 
 ```bash
-git tag v0.3.0 && git push origin v0.3.0
+git tag v0.4.0 && git push origin v0.4.0
 ```
 
-That publishes `ghcr.io/devstu/homestead` as `0.3.0` and `latest`, then a GitHub release. The release makes every Homestead dashboard show that a new version is available. Its notes are the titles of the merged pull requests, so write those for the owners of the PCs.
+That publishes `ghcr.io/devstu/homestead` as `0.4.0` and `latest`, then a GitHub release. The release makes every Homestead dashboard show that a new version is available. Its notes are the titles of the merged pull requests, so write those for the owners of the PCs.
 
 ## Testing changes
 
-Most work needs only Rust on any OS. Windows code compiles only on Windows, so GitHub runs `cargo test --workspace` there and on Linux for each pull request. Linux uses bundled SQLite and Windows uses `winsqlite3.dll`, so both need to pass.
+Most work needs only Rust on any OS. Windows code compiles only on Windows, so GitHub runs `cargo test --workspace` there, on Linux and on a Mac for each pull request. Linux uses bundled SQLite and Windows uses `winsqlite3.dll`, so both need to pass.
 
 ## Your own agent files
 
-The image contains a Windows and a Linux agent built from the same source. A `homestead-agent.exe` or `homestead-agent-linux` in the `downloads` folder of the data folder is used instead, and stays in use after server updates until you delete it.
+The image contains Windows, Linux and Mac agents built from the same source. A `homestead-agent.exe`, `homestead-agent-linux` or `homestead-agent-macos` in the `downloads` folder of the data folder is used instead, and stays in use after server updates until you delete it.
 
-While a Windows agent of yours is in use, PCs are not updated automatically, because the server does not know its version. Run `homestead update HOST` or `homestead update --all`. For Linux, run the installer again on that machine.
+While a Windows agent of yours is in use, PCs are not updated automatically, because the server does not know its version. Run `homestead update HOST` or `homestead update --all`. For Linux and Macs, run the installer again on that machine.
 
 ## Updates
 
@@ -206,7 +208,7 @@ The server never updates itself, because replacing its own container would need 
 
 PCs are updated one at a time. The next one starts only after the last one has connected with the new version. If one does not within five minutes, updates stop until it does, or until you click **Update the Other PCs Anyway** in the dashboard. A PC whose agent reports that it could not update keeps its old version, is tried again after a day, and does not stop the others.
 
-Linux agents are never updated this way. Run the installer again on those machines.
+Linux and Mac agents are never updated this way. Run the installer again on those machines.
 
 ## Jobs for machines that are off
 

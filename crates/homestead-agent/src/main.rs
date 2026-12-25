@@ -268,6 +268,11 @@ fn main() -> Result<()> {
                 for suffix in ["", ".bak", ".failed"] {
                     let _ = fs::remove_file(format!("{}{suffix}", exe.display()));
                 }
+                // The installer's shortcut to the agent, which is elsewhere on a Mac.
+                #[cfg(target_os = "macos")]
+                if let Some(link) = Some("/usr/local/bin/homestead-agent").filter(|l| fs::read_link(l).is_ok()) {
+                    fs::remove_file(link)?;
+                }
             }
             println!("Uninstalled Homestead agent.");
         }

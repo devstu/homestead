@@ -14,13 +14,15 @@ for _ in $(seq 30); do curl -fsS "$base/health" >/dev/null 2>&1 && break; sleep 
 curl -fsS "$base/health" || fail "not healthy"; echo
 
 work=$(mktemp -d)
-for file in install.ps1 install.sh downloads/homestead-agent.exe downloads/homestead-agent-linux downloads/homestead-setup.zip; do
+for file in install.ps1 install.sh downloads/homestead-agent.exe downloads/homestead-agent-linux downloads/homestead-agent-macos downloads/homestead-setup.zip; do
   curl -fsS "$base/$file" -o "$work/$(basename "$file")" || fail "$file is not served"
 done
 [ "$(head -c2 "$work/homestead-agent.exe")" = MZ ] || fail "the Windows agent is not a Windows program"
 [ "$(head -c4 "$work/homestead-agent-linux" | tail -c3)" = ELF ] || fail "the Linux agent is not a Linux program"
 grep -q "$(sha256sum "$work/homestead-agent.exe" | cut -d' ' -f1)" "$work/install.ps1" || fail "install.ps1 has the wrong agent hash"
-grep -q "$(sha256sum "$work/homestead-agent-linux" | cut -d' ' -f1)" "$work/install.sh" || fail "install.sh has the wrong agent hash"
+[ "$(head -c4 "$work/homestead-agent-macos" | xxd -p)" = cafebabe ] || fail "the Mac agent is not a Mac program for both kinds of processor"
+grep -q "linux_sha256='$(sha256sum "$work/homestead-agent-linux" | cut -d' ' -f1)'" "$work/install.sh" || fail "install.sh has the wrong Linux agent hash"
+grep -q "macos_sha256='$(sha256sum "$work/homestead-agent-macos" | cut -d' ' -f1)'" "$work/install.sh" || fail "install.sh has the wrong Mac agent hash"
 grep -qF '$ServerUrls = "https://192.0.2.10:8743"' "$work/install.ps1" || fail "install.ps1 has the wrong server address"
 grep -qF '$AuthorizedSshKeys = ""' "$work/install.ps1" || fail "install.ps1 has SSH keys nobody asked for"
 
@@ -56,5 +58,5 @@ curl -fsS "$base/health" >/dev/null || fail "not healthy with the Unraid templat
 docker exec "$name" grep -q '^hsa_' /data/admin.token || fail "an empty admin token was accepted"
 curl -fsS "$base/install.ps1" | grep -q 'EnrollmentToken = "hse_' || fail "an empty enrollment token was accepted"
 
-[ -z "$out" ] || { mkdir -p "$out"; cp "$work"/homestead-agent.exe "$work"/homestead-agent-linux "$out"/; }
+[ -z "$out" ] || { mkdir -p "$out"; cp "$work"/homestead-agent.exe "$work"/homestead-agent-linux "$work"/homestead-agent-macos "$out"/; }
 echo "OK: $image"

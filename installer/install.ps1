@@ -5,8 +5,8 @@
 
 param(
     [string]$ServerUrls = "__HOMESTEAD_SERVER_URLS__",
-    [string]$DownloadUrl = "__HOMESTEAD_DOWNLOAD_URL__",
-    [string]$ExpectedSha256 = "__HOMESTEAD_AGENT_SHA256__",
+    [string]$DownloadUrl = "__HOMESTEAD_DOWNLOADS__/homestead-agent.exe",
+    [string]$ExpectedSha256 = "__HOMESTEAD_WINDOWS_SHA256__",
     [string]$TlsCertSha256 = "__HOMESTEAD_TLS_SHA256__",
     [string]$EnrollmentToken = "__HOMESTEAD_ENROLL_TOKEN__",
     [string]$AuthorizedSshKeys = "__HOMESTEAD_SSH_KEYS__",
