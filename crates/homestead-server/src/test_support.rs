@@ -31,6 +31,8 @@ pub(crate) fn state_with(db: Database, mailer: Option<Mailer>) -> AppState {
         live: Arc::new(LiveRegistry::new()),
         alerts: Arc::new(AlertManager::new(None, 0)),
         mailer,
+        releases: None,
+        auto_update_agents: true,
     }
 }
 

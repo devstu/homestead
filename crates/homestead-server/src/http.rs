@@ -139,6 +139,7 @@ pub fn build_main_router(state: AppState) -> Router {
         .merge(crate::health::routes())
         .merge(crate::queue::routes())
         .merge(crate::pending::routes())
+        .merge(crate::auto_update::routes())
         .with_state(state)
 }
 
@@ -1642,7 +1643,7 @@ async fn admin_exec(
     .await
 }
 
-fn resolve_update_params(
+pub(crate) fn resolve_update_params(
     state: &AppState,
     os: OsType,
     req: &SelfUpdateRequest,

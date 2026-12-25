@@ -13,6 +13,7 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use crate::alerts::AlertManager;
 use crate::db::Database;
 use crate::mail::Mailer;
+use crate::releases::ReleaseCheck;
 use crate::ssh_config;
 
 #[derive(Debug, Clone)]
@@ -75,6 +76,10 @@ pub struct AppState {
     pub alerts: Arc<AlertManager>,
     /// Sends the weekly health summary, if email is set up.
     pub mailer: Option<Mailer>,
+    /// Looks for new versions of Homestead, unless turned off.
+    pub releases: Option<Arc<ReleaseCheck>>,
+    /// Update Windows agents to the server's version.
+    pub auto_update_agents: bool,
 }
 
 impl AppState {
@@ -260,6 +265,11 @@ impl LiveRegistry {
             .unwrap()
             .insert(session_id.to_string(), (machine_id.to_string(), tx));
         rx
+    }
+
+    pub fn has_terminal(&self, machine_id: &str) -> bool {
+        let ptys = self.pty_sessions.lock().unwrap();
+        ptys.values().any(|(mid, _)| mid == machine_id)
     }
 
     pub fn forward_pty_to_admin(&self, session_id: &str, msg: AdminPtyMessage) {

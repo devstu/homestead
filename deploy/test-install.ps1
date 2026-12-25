@@ -1,20 +1,22 @@
 # Installs the Windows agent the way a new owner would, then runs a command on this PC through the server.
 # For throwaway Windows machines only: it installs a service that takes remote commands.
-# usage: test-install.ps1 -Agent homestead-agent.exe -Bin FOLDER   (FOLDER holds homestead-server.exe and homestead.exe)
-param([Parameter(Mandatory)][string]$Agent, [Parameter(Mandatory)][string]$Bin)
+# usage: test-install.ps1 -Agent homestead-agent.exe -Published homestead-agent.exe -Bin FOLDER
+# FOLDER holds homestead-server.exe and homestead.exe. Published is the agent that PCs have now.
+param([Parameter(Mandatory)][string]$Agent, [Parameter(Mandatory)][string]$Published, [Parameter(Mandatory)][string]$Bin)
 $ErrorActionPreference = "Stop"
 
 $data = Join-Path ([IO.Path]::GetTempPath()) "homestead-install-test"
 $env:HOMESTEAD_DATA_DIR = $data
 $env:HOMESTEAD_BIND = "127.0.0.1"
 $env:HOMESTEAD_PUBLIC_URLS = "https://127.0.0.1:8743"
-$env:HOMESTEAD_AGENT_BINARY = (Resolve-Path $Agent).Path
+$env:HOMESTEAD_BUNDLED_AGENTS_DIR = Split-Path (Resolve-Path $Agent).Path
+$env:HOMESTEAD_CHECK_FOR_UPDATES = "off"
 $env:HOMESTEAD_HEALTH_SCHEDULE = "off"
 $server = Start-Process (Join-Path $Bin "homestead-server.exe") -PassThru -NoNewWindow
 $cli = Join-Path $Bin "homestead.exe"
 
-function Wait-For([string]$What, [scriptblock]$Check) {
-    foreach ($i in 1..30) {
+function Wait-For([string]$What, [scriptblock]$Check, [int]$Tries = 30) {
+    foreach ($i in 1..$Tries) {
         try { if (& $Check) { return } } catch {}
         Start-Sleep 1
     }
@@ -84,6 +86,24 @@ try {
     Wait-For "the agent to lock its folder" { Invoke-AsChild "type $folder\homestead.toml" }
     Assert-Locked "after starting the agent"
     Wait-For "the agent to reconnect" { (& $cli exec $pc '"back"' 2>&1) -match "back" }
+
+    # Give this PC the published agent, then let the server update it on its own.
+    $new = (& $Agent --version).Split()[-1]
+    $old = (& $Published --version).Split()[-1]
+    if ($old -eq $new) {
+        Write-Host "Skipped the automatic update: version $new is already published"
+    } else {
+        $agentVersion = { ((& $cli status $pc 2>&1) -join "`n") -match "Agent Version:\s+$([regex]::Escape($args[0]))\s" }
+        # A file in the downloads folder is used first, and stops automatic updates.
+        Copy-Item $Published "$data\downloads\homestead-agent.exe"
+        & $cli update $pc
+        if ($LASTEXITCODE) { throw "could not install the published agent" }
+        Wait-For "this PC to run version $old" { & $agentVersion $old }
+        Remove-Item "$data\downloads\homestead-agent.exe"
+        Wait-For "this PC to be updated to version $new" { & $agentVersion $new } 120
+        Wait-For "a command after the update" { (& $cli exec $pc '"updated"' 2>&1) -match "updated" }
+        Write-Host "Updated by the server from $old to $new"
+    }
 
     & $cli list
     if ($LASTEXITCODE) { throw "homestead list failed" }

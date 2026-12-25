@@ -1,5 +1,5 @@
 # Builds the Docker image, with the Windows and Linux agents inside, and tests it.
-# Pull requests only build and test. A tag like v0.1.0 also publishes the tested image.
+# Pull requests only build and test. A tag like v0.1.0 also publishes the tested image and a release.
 name: Image
 
 on:
@@ -58,6 +58,12 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: deploy/test-image.sh homestead-server:test agents
+      - name: Get the agent that PCs have now, to test updating it
+        run: |
+          mkdir agents/published
+          id=$(docker create ghcr.io/devstu/homestead:latest)
+          docker cp "$id:/usr/local/share/homestead/agents/homestead-agent.exe" agents/published/
+          docker rm "$id"
       - uses: actions/upload-artifact@v7
         with:
           name: agents
@@ -82,7 +88,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
       - shell: pwsh
-        run: deploy/test-install.ps1 -Agent agents/homestead-agent.exe -Bin windows-server
+        run: deploy/test-install.ps1 -Agent agents/homestead-agent.exe -Published agents/published/homestead-agent.exe -Bin windows-server
 
   publish:
     if: github.ref_type == 'tag'
@@ -90,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write # for the release
       packages: write
     steps:
       - uses: actions/checkout@v7
@@ -111,3 +117,7 @@ jobs:
             docker tag homestead-server:test "ghcr.io/$GITHUB_REPOSITORY:$tag"
             docker push "ghcr.io/$GITHUB_REPOSITORY:$tag"
           done
+      - name: Create the release, which tells every dashboard about this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes

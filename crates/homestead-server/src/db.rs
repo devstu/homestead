@@ -154,6 +154,7 @@ impl Database {
         conn.execute_batch(crate::health::SCHEMA_SQL)?;
         conn.execute_batch(crate::queue::SCHEMA_SQL)?;
         conn.execute_batch(crate::pending::SCHEMA_SQL)?;
+        conn.execute_batch(crate::auto_update::SCHEMA_SQL)?;
         add_missing_columns(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -166,6 +167,7 @@ impl Database {
         conn.execute_batch(crate::health::SCHEMA_SQL)?;
         conn.execute_batch(crate::queue::SCHEMA_SQL)?;
         conn.execute_batch(crate::pending::SCHEMA_SQL)?;
+        conn.execute_batch(crate::auto_update::SCHEMA_SQL)?;
         add_missing_columns(&conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),

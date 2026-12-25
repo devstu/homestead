@@ -130,10 +130,10 @@ GitHub builds the image for every pull request that changes code (`.github/workf
 To publish, set the version in `Cargo.toml`, merge, then push a matching tag:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
-That publishes `ghcr.io/devstu/homestead` as `0.2.0` and `latest`.
+That publishes `ghcr.io/devstu/homestead` as `0.3.0` and `latest`, then a GitHub release. The release makes every Homestead dashboard show that a new version is available. Its notes are the titles of the merged pull requests, so write those for the owners of the PCs.
 
 ## Testing changes
 
@@ -143,7 +143,18 @@ Most work needs only Rust on any OS. Windows code compiles only on Windows, so G
 
 The image contains a Windows and a Linux agent built from the same source. A `homestead-agent.exe` or `homestead-agent-linux` in the `downloads` folder of the data folder is used instead, and stays in use after server updates until you delete it.
 
-To update agents, run `homestead update HOST` for Windows. For Linux, run the installer again on that machine.
+While a Windows agent of yours is in use, PCs are not updated automatically, because the server does not know its version. Run `homestead update HOST` or `homestead update --all`. For Linux, run the installer again on that machine.
+
+## Updates
+
+The server never updates itself, because replacing its own container would need full control of Docker. Two settings, both `on` unless set to `off`:
+
+- `HOMESTEAD_CHECK_FOR_UPDATES`: once a day, the server asks GitHub for the latest release. The dashboard shows a newer one. GitHub learns the address of your network, and nothing about your PCs.
+- `HOMESTEAD_AUTO_UPDATE_PCS`: the server updates every Windows agent older than itself, as soon as that PC is online and not busy with a job, a terminal or a health check.
+
+PCs are updated one at a time. The next one starts only after the last one has connected with the new version. If one does not within five minutes, updates stop until it does, or until you click **Update the Other PCs Anyway** in the dashboard. A PC whose agent reports that it could not update keeps its old version, is tried again after a day, and does not stop the others.
+
+Linux agents are never updated this way. Run the installer again on those machines.
 
 ## Jobs for machines that are off
 

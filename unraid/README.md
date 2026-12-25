@@ -56,10 +56,11 @@ If you delete the agent's folder or reinstall it from scratch, the installer may
 
 ## Updating
 
-1. **Server:** on the **Docker** tab, click **Check for Updates**, then update homestead.
-2. **PCs:** in the dashboard, open **Fleet Actions & Enrollment** and click **Self-Update All**. PCs that are off are not updated, so repeat it when they are on.
+The dashboard tells you when a new version is available and what changed. Then, on Unraid's **Docker** tab, click **Check for Updates** and update homestead.
 
-Do the server first. The new agent comes with it. PCs you already have stay approved.
+Your PCs update themselves after that, one at a time. A PC that is off updates when it is next on. If a PC does not come back after its update, the others wait, and the dashboard tells you what to do.
+
+To check for new versions, the server contacts GitHub once a day. You can turn that off, and the automatic PC updates too, in the container's advanced settings. With automatic updates off, open **Fleet Actions & Enrollment** in the dashboard and click **Self-Update All** instead.
 
 ## Backing up
 

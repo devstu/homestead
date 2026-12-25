@@ -22,6 +22,9 @@ services:
       HOMESTEAD_PROFILE_POLL_SECS: "3600"
       # Weekly health check of every PC, in UTC. "off" disables it.
       HOMESTEAD_HEALTH_SCHEDULE: "${HOMESTEAD_HEALTH_SCHEDULE:-sat 17:00}"
+      # Show new versions in the dashboard, and update PCs after the server. "off" disables either.
+      HOMESTEAD_CHECK_FOR_UPDATES: "${HOMESTEAD_CHECK_FOR_UPDATES:-on}"
+      HOMESTEAD_AUTO_UPDATE_PCS: "${HOMESTEAD_AUTO_UPDATE_PCS:-on}"
       HOMESTEAD_SMTP_URL: "${HOMESTEAD_SMTP_URL:-}"
       HOMESTEAD_EMAIL_FROM: "${HOMESTEAD_EMAIL_FROM:-}"
       HOMESTEAD_EMAIL_TO: "${HOMESTEAD_EMAIL_TO:-}"

@@ -673,6 +673,11 @@
       </div>
     </div>
 
+    <div class="panel hidden" id="updatePanel" style="border-color:var(--accent)">
+      <div class="panel-header"><div class="panel-title">Updates</div></div>
+      <div class="panel-body" id="updateBody"></div>
+    </div>
+
     <div class="panel hidden" id="approvalPanel" style="border-color:var(--amber)">
       <div class="panel-header">
         <div>
@@ -2024,16 +2029,18 @@
       return;
     }
     try {
-      const [info, machines, waiting] = await Promise.all([
+      const [info, machines, waiting, versions] = await Promise.all([
         api('/api/admin/info'),
         api('/api/admin/machines'),
         api('/api/admin/pending'),
+        api('/api/admin/versions'),
         loadHealth(),
       ]);
       state.info = info;
       state.machines = machines;
       renderHeader();
       renderApprovals(waiting);
+      renderUpdates(versions);
       renderFleet();
       if (state.tab === 'actions') {
         loadEnrollmentPanel();
@@ -2065,6 +2072,44 @@
     $('infoPollSecs').textContent = info.profile_poll_secs > 0
       ? `Every ${info.profile_poll_secs}s`
       : 'Disabled';
+  }
+
+  function renderUpdates({ server_version, release, agents }) {
+    $('hdrVersion').title = !release ? 'Checking for new versions is turned off'
+      : release.error ? `The last check for a new version failed: ${release.error}`
+      : release.checked_at ? `Checked for a new version ${new Date(release.checked_at).toLocaleString()}` : '';
+    const automatic = agents.automatic === 'on';
+    const parts = [];
+    const fresh = release && release.new_release;
+    if (fresh) {
+      parts.push(`<div><strong>Homestead ${esc(fresh.version)} is available.</strong> You have ${esc(server_version)}.</div>
+        <div class="muted" style="margin-top:4px">In Unraid, open the Docker tab, click Check for Updates, then update homestead. Without Unraid, pull the new image and restart the container.${automatic ? ' Your PCs then update themselves, one at a time.' : ''}</div>
+        ${fresh.notes ? `<details style="margin-top:6px"><summary style="cursor:pointer">What changed</summary><div style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px">${esc(fresh.notes)}</div></details>` : ''}
+        <div style="margin-top:6px"><a href="${esc(fresh.url)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd">See this version on GitHub</a></div>`);
+    }
+    if (agents.stuck) {
+      const { hostname, online } = agents.stuck;
+      parts.push(`<div><strong>PC updates have stopped at ${esc(hostname)}.</strong> ${online
+        ? 'It is back, but still has the old version. The other PCs were left alone in case the new version is at fault.'
+        : 'It has not come back since its update. Turn it on and wait a few minutes. If it is already on, run the installer on it again.'}</div>
+        <div style="margin-top:6px"><button class="sm" id="btnUpdatesContinue">Update the Other PCs Anyway</button></div>`);
+    } else if (agents.updating) {
+      parts.push(`<div>Updating Homestead on <strong>${esc(agents.updating)}</strong>. This takes about a minute.</div>`);
+    }
+    if (automatic) {
+      for (const f of agents.failed) {
+        parts.push(`<div><strong>${esc(f.hostname)}</strong> could not update: ${esc(f.error)}. It is tried again after a day.</div>`);
+      }
+    } else if (agents.old.length) {
+      parts.push(`<div>These PCs have an older version of Homestead: ${agents.old.map(esc).join(', ')}. To update them, open "Fleet Actions &amp; Enrollment" and click Self-Update All.</div>`);
+    }
+    $('updatePanel').classList.toggle('hidden', parts.length === 0);
+    // Redrawing would close "What changed" every ten seconds.
+    const html = parts.map((p, i) => `<div style="${i ? 'margin-top:12px' : ''}">${p}</div>`).join('');
+    if (state.updatesHtml !== html) {
+      state.updatesHtml = html;
+      $('updateBody').innerHTML = html;
+    }
   }
 
   function renderApprovals(waiting) {
@@ -3181,6 +3226,15 @@
       const path = `/api/admin/pending/${encodeURIComponent(approve || reject)}`;
       const pc = approve ? await api(`${path}/approve`, { method: 'POST' }) : await api(path, { method: 'DELETE' });
       toast(approve ? `Approved ${pc.hostname}. It connects within a minute.` : `Rejected ${pc.hostname}. To ask again, it must run the installer again.`);
+    } catch (err) { toast(err.message, 'err'); }
+    refreshAll(true);
+  });
+  $('updateBody').addEventListener('click', async (e) => {
+    if (e.target.id !== 'btnUpdatesContinue') return;
+    if (!confirm('Update the other PCs? If the new version is at fault, they may lose contact too.')) return;
+    try {
+      await api('/api/admin/versions/continue', { method: 'POST' });
+      toast('Updating the other PCs, one at a time');
     } catch (err) { toast(err.message, 'err'); }
     refreshAll(true);
   });

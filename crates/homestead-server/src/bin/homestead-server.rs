@@ -15,10 +15,12 @@ use homestead_common::{
 };
 use homestead_server::addresses::resolve_addresses;
 use homestead_server::alerts::AlertManager;
+use homestead_server::auto_update::spawn_agent_updates;
 use homestead_server::db::Database;
 use homestead_server::http::{build_bootstrap_router, build_main_router};
 use homestead_server::mail::Mailer;
 use homestead_server::queue::spawn_queue;
+use homestead_server::releases::{ReleaseCheck, spawn_release_check};
 use homestead_server::state::{AppState, LiveRegistry};
 use homestead_server::health::{WeeklyTime, spawn_weekly_checks};
 use homestead_server::{serve_http, serve_tls, spawn_profile_poller};
@@ -88,6 +90,14 @@ struct Args {
     #[arg(long, env = "HOMESTEAD_PROFILE_POLL_SECS", default_value_t = DEFAULT_PROFILE_POLL_SECS)]
     profile_poll_secs: u64,
 
+    /// Ask GitHub once a day whether a newer version is published, and show it in the dashboard: "on" or "off"
+    #[arg(long, env = "HOMESTEAD_CHECK_FOR_UPDATES", default_value = "on", value_parser = on_or_off)]
+    check_for_updates: OnOff,
+
+    /// Update the agent on Windows PCs, one at a time, after the server is updated: "on" or "off"
+    #[arg(long, env = "HOMESTEAD_AUTO_UPDATE_PCS", default_value = "on", value_parser = on_or_off)]
+    auto_update_pcs: OnOff,
+
     /// Weekly health check of every PC: day and UTC time, like "sat 17:00", or "off"
     #[arg(long, env = "HOMESTEAD_HEALTH_SCHEDULE", default_value = DEFAULT_HEALTH_SCHEDULE)]
     health_schedule: String,
@@ -112,6 +122,21 @@ struct Args {
     /// Minimum cooldown seconds between duplicate Discord alerts per machine and rule
     #[arg(long, env = "HOMESTEAD_ALERT_COOLDOWN_SECS", default_value_t = 300)]
     alert_cooldown_secs: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum OnOff {
+    On,
+    Off,
+}
+
+/// Docker passes a setting left empty as an empty value. Treat that as not set.
+fn on_or_off(s: &str) -> Result<OnOff, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "on" | "" => Ok(OnOff::On),
+        "off" => Ok(OnOff::Off),
+        _ => Err("use on or off".into()),
+    }
 }
 
 #[tokio::main]
@@ -227,6 +252,11 @@ async fn main() -> Result<()> {
         live: Arc::new(LiveRegistry::new()),
         alerts,
         mailer,
+        releases: match args.check_for_updates {
+            OnOff::On => Some(Arc::new(ReleaseCheck::new()?)),
+            OnOff::Off => None,
+        },
+        auto_update_agents: args.auto_update_pcs == OnOff::On,
     };
 
     if let Err(e) = state.regenerate_ssh_config() {
@@ -235,6 +265,8 @@ async fn main() -> Result<()> {
 
     let _poller = spawn_profile_poller(state.clone());
     let _queue = spawn_queue(state.clone());
+    let _agent_updates = spawn_agent_updates(state.clone());
+    let _release_check = state.releases.clone().map(spawn_release_check);
     let _weekly_checks = health_schedule.map(|s| spawn_weekly_checks(state.clone(), s));
 
     info!(

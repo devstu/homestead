@@ -234,13 +234,13 @@ pub(crate) fn enqueue(
 // --- Delivery ---
 
 /// Marks a machine's queue as being worked on until dropped, so that its jobs never overlap.
-struct DeliveryGuard {
+pub(crate) struct DeliveryGuard {
     live: Arc<LiveRegistry>,
     machine_id: String,
 }
 
 impl DeliveryGuard {
-    fn acquire(state: &AppState, machine_id: &str) -> Option<Self> {
+    pub(crate) fn acquire(state: &AppState, machine_id: &str) -> Option<Self> {
         let added = state
             .live
             .queue_running
