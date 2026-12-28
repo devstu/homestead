@@ -3184,6 +3184,12 @@
     return parts.join(' ');
   }
 
+  function acceptButton(m, i) {
+    if (i.item === 'Check' || !['red', 'yellow'].includes(i.grade)) return '';
+    const title = i.accepted ? 'Report this again' : 'Stop reporting this until it changes';
+    return `<button class="sm ghost" title="${title}" data-health-accept="${esc(m.machine_id)}" data-action="${i.accepted ? 'unaccept' : 'accept'}" data-item="${esc(i.item)}" data-detail="${esc(i.detail)}">${i.accepted ? 'Undo' : 'Accept'}</button>`;
+  }
+
   function healthDetailHtml(m) {
     const h = state.health[m.machine_id];
     if (!h) return '<div class="muted">Health results are unavailable.</div>';
@@ -3193,9 +3199,10 @@
       ? `<span class="dim" title="${esc(new Date(r.finished_at).toLocaleString())}">Last checked ${esc(fmtRelTime(r.finished_at))}</span>`
       : '<span class="dim">Never checked</span>';
     const rows = r ? r.items.map(i => `<tr>
-        <td>${gradeBadge(i.grade, i.grade)}</td>
+        <td>${i.accepted ? gradeBadge('info', 'accepted') : gradeBadge(i.grade, i.grade)}</td>
         <td><strong>${esc(i.item)}</strong></td>
         <td style="word-break:break-word">${esc(i.detail)}</td>
+        <td>${acceptButton(m, i)}</td>
       </tr>`).join('') : '';
     return `
       <div class="row-form" style="margin-bottom:12px;justify-content:space-between">
@@ -3203,7 +3210,7 @@
         <div class="row-form">${h.online ? '' : '<span class="dim">Offline</span>'}${button}</div>
       </div>
       <div class="dim" style="margin-bottom:12px">Read-only check. It can take a few minutes.</div>
-      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Grade</th><th>Check</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Grade</th><th>Check</th><th>Details</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
   }
 
   $('drawerBody').addEventListener('click', async (e) => {
@@ -3214,6 +3221,18 @@
       await api(`/api/admin/machines/${encodeURIComponent(btn.dataset.healthRun)}/health`, { method: 'POST', json: {} });
       toast('Health check started');
     } catch (err) { toast(`Health check failed: ${err.message}`, 'err'); }
+    refreshAll(true);
+  });
+
+  $('drawerBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-health-accept]');
+    if (!btn) return;
+    const { healthAccept, action, item, detail } = btn.dataset;
+    btn.disabled = true;
+    try {
+      await api(`/api/admin/machines/${encodeURIComponent(healthAccept)}/health/${action}`, { method: 'POST', json: { item, detail } });
+      toast(action === 'accept' ? `${item} accepted. It is reported again if it changes.` : `${item} is reported again`);
+    } catch (err) { toast(err.message, 'err'); }
     refreshAll(true);
   });
 

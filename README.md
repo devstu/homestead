@@ -235,7 +235,10 @@ The server checks each Windows PC once a week with the read-only script `health-
 homestead health                    # latest result for every PC
 homestead health KIDS-PC            # details
 homestead health KIDS-PC --run      # check now and wait; also works with --all
+homestead health KIDS-PC --accept Crashes     # stop reporting this warning; undo with --unaccept
 ```
+
+An accepted warning stays in the details but no longer counts in the grade, the overview or the email. It is reported again when its text changes. For past events such as crashes and disk errors, that means a new event; old ones passing out of the 30 days do not count. A warning whose text changes often, like free space, soon comes back.
 
 - `HOMESTEAD_HEALTH_SCHEDULE` sets the weekly time in UTC, like `sat 17:00`, or `off`. After the first start, the server waits for the next scheduled time.
 - A PC that is off is checked when it is next online that week.

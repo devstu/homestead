@@ -1,5 +1,7 @@
 # Homestead health check. READ-ONLY: must never change the PC.
 # Output: GRADE|item|detail   (RED, YELLOW, GREEN, INFO)
+# Past events are written as "COUNTS in 30 days SCOPE, latest DATE". The server reads that to tell new events from
+# accepted ones (health_accept.rs).
 $ErrorActionPreference = "SilentlyContinue"
 function G($g,$i,$d) { "$g|$i|$d" }
 $now = Get-Date
@@ -54,9 +56,9 @@ G INFO "BitLocker" ((Get-BitLockerVolume | % { "$($_.MountPoint)$($_.ProtectionS
 $k=@(Get-WinEvent -FilterHashtable @{LogName="System";ProviderName="Microsoft-Windows-Kernel-Power";Id=41;StartTime=$now.AddDays(-30)})
 $bc=@(Get-WinEvent -FilterHashtable @{LogName="System";ProviderName="Microsoft-Windows-WER-SystemErrorReporting";StartTime=$now.AddDays(-30)})
 $g= if($k.Count -ge 3 -or $bc.Count -ge 2){"RED"}elseif($k.Count -or $bc.Count){"YELLOW"}else{"GREEN"}
-G $g "Crashes" ("{0} unexpected shutdowns, {1} blue screens in 30 days{2}" -f $k.Count,$bc.Count,$(if($k){"; latest $($k[0].TimeCreated.ToString('yyyy-MM-dd HH:mm'))"}))
-$wh=@(Get-WinEvent -FilterHashtable @{LogName="System";ProviderName="Microsoft-Windows-WHEA-Logger";Level=1,2,3;StartTime=$now.AddDays(-30)}).Count
-if ($wh) { G YELLOW "Hardware errors" "$wh logged in 30 days" } else { G GREEN "Hardware errors" "none in 30 days" }
+G $g "Crashes" ("{0} unexpected shutdowns, {1} blue screens in 30 days{2}" -f $k.Count,$bc.Count,$(if($k -or $bc){"; latest $((@($k+$bc) | sort TimeCreated -desc)[0].TimeCreated.ToString('yyyy-MM-dd HH:mm'))"}))
+$wh=@(Get-WinEvent -FilterHashtable @{LogName="System";ProviderName="Microsoft-Windows-WHEA-Logger";Level=1,2,3;StartTime=$now.AddDays(-30)})
+if ($wh) { G YELLOW "Hardware errors" "$($wh.Count) logged in 30 days; latest $($wh[0].TimeCreated.ToString('yyyy-MM-dd HH:mm'))" } else { G GREEN "Hardware errors" "none in 30 days" }
 $bad=@(Get-PnpDevice -PresentOnly | ? Status -ne "OK")
 if ($bad) { G YELLOW "Devices" (($bad | select -First 5 | % { "$(if($_.FriendlyName){$_.FriendlyName}else{$_.InstanceId}) [$($_.Problem)]" }) -join "; ") } else { G GREEN "Devices" "no failed devices" }
 $cv="HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion"

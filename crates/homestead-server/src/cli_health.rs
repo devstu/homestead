@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, bail};
-use homestead_common::health::{Grade, HealthStart, HealthStartState, MachineHealth};
+use homestead_common::health::{HealthAccept, HealthStart, HealthStartState, MachineHealth};
 use homestead_common::protocol::MachineSummary;
 
 use super::{ClientCtx, FleetFilter, encode_path_segment, truncate};
@@ -28,6 +28,12 @@ pub struct HealthArgs {
     /// Email the latest results of every PC to the address set on the server
     #[arg(long, conflicts_with_all = ["all", "target", "run"])]
     email: bool,
+    /// Stop reporting a known warning on this machine, like "Crashes", until it changes
+    #[arg(long, value_name = "CHECK", requires = "target", conflicts_with_all = ["run", "unaccept"])]
+    accept: Option<String>,
+    /// Report an accepted warning again
+    #[arg(long, value_name = "CHECK", requires = "target", conflicts_with = "run")]
+    unaccept: Option<String>,
 }
 
 pub async fn run(ctx: &ClientCtx, args: HealthArgs) -> Result<()> {
@@ -40,6 +46,15 @@ pub async fn run(ctx: &ClientCtx, args: HealthArgs) -> Result<()> {
         .target
         .as_deref()
         .map(|t| format!("/api/admin/machines/{}/health", encode_path_segment(t)));
+    if let (Some(path), Some(item)) = (&one, args.accept.as_ref().or(args.unaccept.as_ref())) {
+        let action = if args.accept.is_some() { "accept" } else { "unaccept" };
+        let request = HealthAccept {
+            item: item.clone(),
+            detail: None,
+        };
+        print_details(&ctx.post_json(&format!("{path}/{action}"), &request).await?);
+        return Ok(());
+    }
     if args.run {
         if one.is_none() && !args.all {
             bail!("provide a <target> machine or pass --all");
@@ -177,7 +192,7 @@ fn print_overview(machines: &[MachineHealth]) {
                 r.finished_at.format("%Y-%m-%d %H:%M").to_string(),
                 r.items
                     .iter()
-                    .filter(|i| matches!(i.grade, Grade::Red | Grade::Yellow))
+                    .filter(|i| i.needs_attention())
                     .map(|i| i.item.as_str())
                     .collect::<Vec<_>>()
                     .join(", "),
@@ -200,7 +215,8 @@ fn print_details(m: &MachineHealth) {
     if let Some(r) = &m.latest {
         println!("  Checked {} UTC", r.finished_at.format("%Y-%m-%d %H:%M"));
         for i in &r.items {
-            println!("  {:<7} {:<18} {}", i.grade.as_str(), i.item, i.detail);
+            let accepted = if i.accepted { " [accepted]" } else { "" };
+            println!("  {:<7} {:<18} {}{accepted}", i.grade.as_str(), i.item, i.detail);
         }
     }
     println!();
