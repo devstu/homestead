@@ -44,8 +44,10 @@ const RETRY_AFTER: TimeDelta = TimeDelta::hours(1);
 const TICK: Duration = Duration::from_secs(60);
 const EMAIL_RETRY: TimeDelta = TimeDelta::minutes(15);
 const REPORTS_KEPT_PER_MACHINE: i64 = 52;
+/// The item that says why a check did not finish.
+pub(crate) const UNFINISHED_CHECK: &str = "Check";
 
-type ApiError = (StatusCode, String);
+pub(crate) type ApiError = (StatusCode, String);
 
 // --- Storage ---
 
@@ -67,6 +69,13 @@ CREATE TABLE IF NOT EXISTS health_rounds (
     opened_at       INTEGER NOT NULL,
     active          INTEGER NOT NULL,
     summary_sent_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS health_accepted (
+    machine_id TEXT NOT NULL REFERENCES machines(machine_id) ON DELETE CASCADE,
+    item       TEXT NOT NULL,
+    detail     TEXT NOT NULL,
+    PRIMARY KEY (machine_id, item, detail)
 );
 "#;
 
@@ -102,7 +111,8 @@ impl Database {
         Ok(())
     }
 
-    pub fn latest_health_report(&self, machine_id: &str) -> Result<Option<HealthReport>> {
+    /// As stored. Use `latest_health` for anything that is shown or sent.
+    pub(crate) fn latest_health_report(&self, machine_id: &str) -> Result<Option<HealthReport>> {
         self.conn
             .lock()
             .unwrap()
@@ -215,6 +225,7 @@ fn item_of(grade: Grade, item: &str, detail: impl AsRef<str>) -> HealthItem {
         grade,
         item: item.to_string(),
         detail: clip(detail.as_ref(), 1000),
+        accepted: false,
     }
 }
 
@@ -253,7 +264,7 @@ fn script_items(result: &Result<JobRunRecord, ApiError>) -> ScriptOutput {
     if !out.done {
         let reason = failure_reason(result);
         out.items
-            .push(item_of(Grade::Red, "Check", format!("did not finish: {reason}")));
+            .push(item_of(Grade::Red, UNFINISHED_CHECK, format!("did not finish: {reason}")));
     }
     out
 }
@@ -502,17 +513,18 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/api/admin/fleet/health", post(start_fleet))
         .route("/api/admin/health/email", post(email_latest))
+        .merge(crate::health_accept::routes())
 }
 
-fn internal(e: anyhow::Error) -> ApiError {
+pub(crate) fn internal(e: anyhow::Error) -> ApiError {
     (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
-fn machine_health(state: &AppState, row: MachineRow) -> Result<MachineHealth> {
+pub(crate) fn machine_health(state: &AppState, row: MachineRow) -> Result<MachineHealth> {
     let m = row.summary;
     // Read before the report: a check saves its report first and then stops being "running".
     let running = is_running(state, &m.machine_id);
-    let latest = state.db.latest_health_report(&m.machine_id)?;
+    let latest = state.db.latest_health(&m.machine_id)?;
     Ok(MachineHealth {
         online: state.live.is_online(&m.machine_id),
         supported: m.os.supports(Feature::HealthCheck),
@@ -744,7 +756,7 @@ fn build_summary(
             Some(label) => format!("{label} ({})", m.hostname),
             None => m.hostname.clone(),
         };
-        let latest = db.latest_health_report(&m.machine_id)?;
+        let latest = db.latest_health(&m.machine_id)?;
         let report = match latest {
             Some(r) if checked.contains(&m.machine_id) && r.finished => r,
             Some(r) if !r.finished && r.started_at.timestamp_millis() >= since => {
@@ -756,7 +768,10 @@ fn build_summary(
                 continue;
             }
         };
-        let of = |grade| report.items.iter().filter(move |i| i.grade == grade);
+        let of = |grade| {
+            let open = report.items.iter().filter(|i| i.needs_attention());
+            open.filter(move |i| i.grade == grade)
+        };
         let warnings: Vec<_> = of(Grade::Yellow).map(|i| i.item.as_str()).collect();
         match report.overall {
             Grade::Red => {

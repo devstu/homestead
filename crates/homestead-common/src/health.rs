@@ -32,6 +32,15 @@ pub struct HealthItem {
     pub grade: Grade,
     pub item: String,
     pub detail: String,
+    /// A known warning that someone accepted. It does not affect the overall grade.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accepted: bool,
+}
+
+impl HealthItem {
+    pub fn needs_attention(&self) -> bool {
+        !self.accepted && matches!(self.grade, Grade::Red | Grade::Yellow)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,7 +50,7 @@ pub struct HealthReport {
     pub overall: Grade,
     /// False when the check script did not reach its end. `overall` is then always red.
     pub finished: bool,
-    /// Worst first.
+    /// Worst first. Accepted warnings come after the open ones.
     pub items: Vec<HealthItem>,
 }
 
@@ -70,6 +79,16 @@ pub enum HealthStartState {
     Offline,
     /// The machine's OS does not support the check.
     Skipped,
+}
+
+/// Accept a warning in a machine's latest report, or undo that.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HealthAccept {
+    /// The name of the check, like `Crashes`. Upper and lower case are the same.
+    pub item: String,
+    /// The exact text that was shown. Without it, every warning of this check is meant.
+    #[serde(default)]
+    pub detail: Option<String>,
 }
 
 /// Answer to a "check now" request. Checks run in the background; poll for the report.

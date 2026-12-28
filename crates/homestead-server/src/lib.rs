@@ -3,6 +3,7 @@ pub mod alerts;
 pub mod auto_update;
 pub mod db;
 pub mod health;
+mod health_accept;
 pub mod http;
 pub mod mail;
 pub mod pending;
