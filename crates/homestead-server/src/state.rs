@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use homestead_common::auth::constant_time_eq;
+use homestead_common::games::GameSession;
 use homestead_common::os::OsType;
 use homestead_common::protocol::{AdminPtyMessage, JobStreamEvent, ServerMessage};
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -112,6 +113,8 @@ pub struct LiveRegistry {
     job_streams: Mutex<HashMap<String, broadcast::Sender<JobStreamEvent>>>,
     pty_sessions: Mutex<HashMap<String, (String, mpsc::UnboundedSender<AdminPtyMessage>)>>,
     transfers: Mutex<HashMap<String, TransferTicket>>,
+    /// What each connected machine with a rule for games last reported.
+    games: Mutex<HashMap<String, Vec<GameSession>>>,
     /// IDs of machines whose health check is in progress.
     pub(crate) health_running: Mutex<HashSet<String>>,
     /// IDs of machines whose waiting jobs are being run.
@@ -127,6 +130,7 @@ impl LiveRegistry {
             job_streams: Mutex::new(HashMap::new()),
             pty_sessions: Mutex::new(HashMap::new()),
             transfers: Mutex::new(HashMap::new()),
+            games: Mutex::new(HashMap::new()),
             health_running: Mutex::new(HashSet::new()),
             queue_running: Mutex::new(HashSet::new()),
         }
@@ -161,8 +165,23 @@ impl LiveRegistry {
 
         if removed {
             self.close_machine_pty_sessions(machine_id, "agent disconnected");
+            self.set_games(machine_id, Vec::new());
         }
         removed
+    }
+
+    pub fn set_games(&self, machine_id: &str, sessions: Vec<GameSession>) {
+        let mut games = self.games.lock().unwrap();
+        if sessions.is_empty() {
+            games.remove(machine_id);
+        } else {
+            games.insert(machine_id.to_string(), sessions);
+        }
+    }
+
+    pub fn games(&self, machine_id: &str) -> Vec<GameSession> {
+        let games = self.games.lock().unwrap();
+        games.get(machine_id).cloned().unwrap_or_default()
     }
 
     /// Force-disconnect an online agent (e.g. during machine deletion).
@@ -170,6 +189,7 @@ impl LiveRegistry {
     /// Returns `true` if the machine was online.
     pub fn disconnect_agent(&self, machine_id: &str) -> bool {
         let removed = self.agents.lock().unwrap().remove(machine_id).is_some();
+        self.set_games(machine_id, Vec::new());
         self.close_machine_pty_sessions(machine_id, "machine deleted");
         removed
     }

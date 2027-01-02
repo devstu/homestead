@@ -87,6 +87,13 @@ try {
     Assert-Locked "after starting the agent"
     Wait-For "the agent to reconnect" { (& $cli exec $pc '"back"' 2>&1) -match "back" }
 
+    & $cli games $pc --set watch --game Fortnite
+    if ($LASTEXITCODE) { throw "could not set a rule for games" }
+    Wait-For "the rule for games to arrive" { (Get-Content "$folder\games.json" -Raw) -match "Fortnite" }
+    & $cli games $pc
+    & $cli games $pc --clear
+    Wait-For "the rule for games to be removed" { -not (Test-Path "$folder\games.json") }
+
     # Give this PC the published agent, then let the server update it on its own.
     $new = (& $Agent --version).Split()[-1]
     $old = (& $Published --version).Split()[-1]

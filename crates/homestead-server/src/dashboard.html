@@ -995,6 +995,7 @@
     <div class="drawer-tabs">
       <button class="drawer-tab active" data-dtab="hardware">Hardware &amp; OS</button>
       <button class="drawer-tab" data-dtab="health" data-feature="health_check">Health</button>
+      <button class="drawer-tab" data-dtab="games" data-feature="close_games">Games</button>
       <button class="drawer-tab" data-dtab="security">Users &amp; Security</button>
       <button class="drawer-tab" data-dtab="apps">Installed Apps</button>
       <button class="drawer-tab" data-dtab="files" data-feature="files">Files</button>
@@ -1094,6 +1095,9 @@
     modalStreamJobId: null,
     alertsStatus: null,
     health: {},
+    games: {},
+    gameRules: {},
+    gamesDetail: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -2035,6 +2039,7 @@
         api('/api/admin/pending'),
         api('/api/admin/versions'),
         loadHealth(),
+        loadGames(),
       ]);
       state.info = info;
       state.machines = machines;
@@ -2236,7 +2241,7 @@
         <td>
           <strong class="mono" style="font-size:13px">${esc(m.hostname)}</strong>
           ${renameBadge}${rebootBadge}
-          <div style="margin-top:3px">${healthBadge(m)}</div>
+          <div style="margin-top:3px">${healthBadge(m)} ${gamesBadge(m)}</div>
         </td>
         <td>
           <span>${m.label ? esc(m.label) : '<span class="dim">unlabeled</span>'}</span>
@@ -2337,15 +2342,23 @@
 
   async function loadMachineDetail(machineId, silent = false) {
     try {
-      const [detail, history] = await Promise.all([
+      const [detail, history, games] = await Promise.all([
         api(`/api/admin/machines/${encodeURIComponent(machineId)}`),
         api(`/api/admin/machines/${encodeURIComponent(machineId)}/profiles?limit=20`),
+        api(`/api/admin/machines/${encodeURIComponent(machineId)}/games`).catch(() => null),
       ]);
       if (state.selectedId !== machineId) return;
       state.detail = detail;
       state.profileHistory = history;
+      state.gamesDetail = games;
       renderDrawerHeader();
       if (silent && (state.drawerTab === 'terminal' || state.drawerTab === 'files')) {
+        return;
+      }
+      // Leave the form alone, someone may be typing in it.
+      if (silent && state.drawerTab === 'games' && games && $('gamesNow')) {
+        $('gamesNow').innerHTML = gamesNowHtml(games);
+        $('gamesLog').innerHTML = gamesLogHtml(games);
         return;
       }
       renderDrawerBody();
@@ -2420,6 +2433,8 @@
 
     if (state.drawerTab === 'health') {
       body.innerHTML = healthDetailHtml(s);
+    } else if (state.drawerTab === 'games') {
+      body.innerHTML = gamesDetailHtml(state.gamesDetail);
     } else if (state.drawerTab === 'hardware') {
       if (!p) {
         body.innerHTML = '<div class="muted">No hardware profile reported yet. Click "Refresh Profile".</div>';
@@ -3234,6 +3249,135 @@
       toast(action === 'accept' ? `${item} accepted. It is reported again if it changes.` : `${item} is reported again`);
     } catch (err) { toast(err.message, 'err'); }
     refreshAll(true);
+  });
+
+  // --- Games Left Open ---
+
+  // Never fails, like loadHealth.
+  async function loadGames() {
+    try {
+      const all = await api('/api/admin/games');
+      state.games = Object.fromEntries(all.machines.map(g => [g.machine_id, g]));
+      state.gameRules = Object.fromEntries(all.groups.map(g => [g.group, g.rule]));
+    } catch {
+      state.games = {};
+      state.gameRules = {};
+    }
+  }
+
+  const lockedFor = (session) => `locked ${fmtUptime(Math.max(0, (Date.now() - new Date(session.locked_since)) / 1000))}`;
+
+  function gamesBadge(m) {
+    const sessions = (state.games[m.machine_id] || {}).sessions || [];
+    return sessions.filter(s => s.locked_since && s.games.length).map(s =>
+      `<span class="badge amber" title="${esc(s.user)}">${esc(lockedFor(s))}, ${esc(s.games.map(g => g.name).join(', '))} open</span>`).join(' ');
+  }
+
+  const GAME_MODES = {
+    off: 'Off: do nothing',
+    watch: 'Watch: only record what would be closed',
+    close: 'Close the games listed here',
+  };
+  const GAME_OUTCOMES = {
+    left_open: ['', 'left open, not listed'],
+    would_close: ['blue', 'would close'],
+    closed: ['green', 'closed'],
+    not_closed: ['amber', 'could not close'],
+  };
+
+  function gamesNowHtml(g) {
+    if (!g.rule || g.rule.mode === 'off') return '<div class="dim">There is no rule for this PC, so its games are not watched.</div>';
+    if (!g.online) return '<div class="dim">Offline. The PC follows the last rule it received.</div>';
+    if (!g.sessions.length) return '<div class="dim">Nobody is signed in, or the PC has not reported yet.</div>';
+    return g.sessions.map(s => `<div class="kv">
+        <div class="kv-k">${esc(s.user)}</div>
+        <div class="kv-v">${esc(s.locked_since ? lockedFor(s) : 'in use')}
+          ${s.games.map(x => `<span class="badge ${x.listed ? 'amber' : ''}">${esc(x.name)}${x.since ? `, open ${fmtUptime((Date.now() - new Date(x.since)) / 1000)}` : ''}${x.listed ? '' : ' (not listed)'}</span>`).join(' ') || '<span class="dim">no game open</span>'}
+        </div>
+      </div>`).join('');
+  }
+
+  function gamesLogHtml(g) {
+    if (!g.events.length) return '<div class="dim">Nothing yet.</div>';
+    return `<div class="table-wrap"><table><thead><tr><th>When</th><th>Game</th><th>What happened</th><th>Signed in</th><th>Locked for</th></tr></thead><tbody>${g.events.map(e => {
+      const [color, text] = GAME_OUTCOMES[e.outcome] || ['', e.outcome];
+      return `<tr>
+        <td title="${esc(new Date(e.at).toLocaleString())}">${esc(fmtRelTime(e.at))}</td>
+        <td><strong>${esc(e.game)}</strong></td>
+        <td><span class="badge ${color}">${esc(text)}</span></td>
+        <td class="mono">${esc(e.user)}</td>
+        <td>${e.locked_minutes} min</td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`;
+  }
+
+  function gamesDetailHtml(g) {
+    if (!g) return '<div class="muted">Information about games is unavailable.</div>';
+    return `
+      <div id="gamesNow" class="kv-grid" style="margin-bottom:16px">${gamesNowHtml(g)}</div>
+      <h4 style="margin:12px 0 8px">Rule for a locked PC</h4>
+      <div id="gamesForm">${gamesFormHtml(g, 'machine')}</div>
+      <h4 style="margin:16px 0 8px">What happened</h4>
+      <div id="gamesLog">${gamesLogHtml(g)}</div>`;
+  }
+
+  function gamesFormHtml(g, scope) {
+    const ofGroup = scope === 'group';
+    const now = ofGroup ? state.gameRules[g.group] : g.rule;
+    const rule = now || { mode: 'off', minutes: 30, games: [] };
+    const removable = ofGroup ? now : g.source === 'machine';
+    const note = !now ? 'No rule yet.'
+      : ofGroup ? `For every PC in "${esc(g.group)}" that has no rule of its own.`
+      : g.source === 'group' ? `This is the rule of the group "${esc(g.group)}". Saving gives this PC its own rule.`
+      : 'This PC has its own rule.';
+    return `
+      <div class="row-form" style="margin-bottom:8px">
+        <select id="gamesScope">
+          <option value="machine">This PC</option>
+          ${g.group ? `<option value="group" ${ofGroup ? 'selected' : ''}>Every PC in the group "${esc(g.group)}"</option>` : ''}
+        </select>
+        <select id="gamesMode">${Object.entries(GAME_MODES).map(([mode, text]) => `<option value="${mode}" ${mode === rule.mode ? 'selected' : ''}>${text}</option>`).join('')}</select>
+        <label class="dim" for="gamesMinutes">after</label>
+        <input type="number" id="gamesMinutes" min="5" max="1440" value="${rule.minutes}" style="width:80px">
+        <span class="dim">minutes locked</span>
+      </div>
+      <div class="row-form" style="margin-bottom:8px">
+        <input type="text" id="gamesList" value="${esc(rule.games.join(', '))}" placeholder="Fortnite, Roblox" aria-label="Games" style="flex:1;min-width:220px">
+        <button class="sm primary" id="btnGamesSave">Save</button>
+        ${removable ? '<button class="sm" id="btnGamesClear">Remove Rule</button>' : ''}
+      </div>
+      <div class="dim">${note} Separate games with commas; * means every game. Closing a game ends it at once, so progress that was not saved is lost. Time the PC spends asleep does not count.</div>`;
+  }
+
+  $('drawerBody').addEventListener('change', (e) => {
+    if (e.target.id === 'gamesScope') $('gamesForm').innerHTML = gamesFormHtml(state.gamesDetail, e.target.value);
+  });
+
+  $('drawerBody').addEventListener('click', async (e) => {
+    const save = e.target.id === 'btnGamesSave';
+    if (!save && e.target.id !== 'btnGamesClear') return;
+    const g = state.gamesDetail;
+    const scope = $('gamesScope').value;
+    const path = scope === 'group' ? `groups/${encodeURIComponent(g.group)}` : `machines/${encodeURIComponent(g.machine_id)}`;
+    const json = {
+      mode: $('gamesMode').value,
+      minutes: Number($('gamesMinutes').value),
+      games: $('gamesList').value.split(','),
+    };
+    e.target.disabled = true;
+    try {
+      if (save && !Number.isInteger(json.minutes)) throw new Error('Minutes must be a whole number');
+      await api(`/api/admin/${path}/games`, save ? { method: 'POST', json } : { method: 'DELETE' });
+      toast(save ? 'Rule saved' : 'Rule removed');
+    } catch (err) {
+      toast(err.message, 'err');
+      e.target.disabled = false;
+      return;
+    }
+    await loadGames();
+    renderFleet();
+    if (state.selectedId === g.machine_id) await loadMachineDetail(g.machine_id);
+    if (scope === 'group' && state.gamesDetail && $('gamesForm')) $('gamesForm').innerHTML = gamesFormHtml(state.gamesDetail, scope);
   });
 
   $('approvalTbody').addEventListener('click', async (e) => {

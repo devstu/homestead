@@ -147,10 +147,11 @@ pub enum Feature {
     Sleep,
     Wake,
     HealthCheck,
+    CloseGames,
 }
 
 impl Feature {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Profile,
         Self::Exec,
         Self::Shell,
@@ -166,6 +167,7 @@ impl Feature {
         Self::Sleep,
         Self::Wake,
         Self::HealthCheck,
+        Self::CloseGames,
     ];
 
     /// Reads after "does not support" in messages.
@@ -186,6 +188,7 @@ impl Feature {
             Self::Sleep => "sleep",
             Self::Wake => "wake",
             Self::HealthCheck => "health checks",
+            Self::CloseGames => "closing games",
         }
     }
 }
@@ -208,6 +211,7 @@ impl Feature {
             Self::Sleep => "sleep",
             Self::Wake => "wake",
             Self::HealthCheck => "health_check",
+            Self::CloseGames => "close_games",
         }
     }
 }

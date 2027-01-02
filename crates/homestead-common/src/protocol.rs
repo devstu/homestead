@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::games::{GameEvent, GameRule, GameSession};
 use crate::os::{Feature, OsType};
 
 /// Hardware, OS, network, security, and user profile reported on enrollment and check-in.
@@ -443,6 +444,12 @@ pub enum AgentMessage {
         exit_code: Option<i32>,
         reason: Option<String>,
     },
+    /// Sent when something changed, while this machine has a `GameRule`.
+    Games {
+        sessions: Vec<GameSession>,
+        /// What was closed since the last report.
+        events: Vec<GameEvent>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -491,6 +498,11 @@ pub enum ServerMessage {
     PtyClose {
         session_id: String,
         reason: Option<String>,
+    },
+    /// The rule for games left open on this machine. Sent on every connection and when it changes.
+    /// The machine keeps it and follows it on its own, also while the server is away.
+    GameRule {
+        rule: Option<GameRule>,
     },
 }
 

@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
+use homestead_common::games::{GameEvent, GameOutcome};
 use homestead_common::os::OsType;
 use homestead_common::protocol::{AlertTestResponse, AlertsStatusResponse, MachineProfile};
 use homestead_common::tls::build_client_tls_config;
@@ -225,6 +226,35 @@ impl AlertManager {
                     label.unwrap_or("-").to_string(),
                     true,
                 ),
+            ],
+        );
+    }
+
+    /// Say that a game was closed, or would not close. What is only watched is not worth a message.
+    pub fn notify_game(
+        self: &Arc<Self>,
+        machine_id: &str,
+        hostname: &str,
+        label: Option<&str>,
+        event: &GameEvent,
+    ) {
+        let GameEvent { user, game, locked_minutes, .. } = event;
+        let (title, what, color) = match event.outcome {
+            GameOutcome::LeftOpen | GameOutcome::WouldClose => return,
+            GameOutcome::Closed => ("Game Closed", "Homestead closed it", COLOR_GREEN),
+            GameOutcome::NotClosed => ("Game Still Open", "Homestead could not close it", COLOR_AMBER),
+        };
+        if !self.check_and_record_cooldown(machine_id, &format!("game:{title}:{game}")) {
+            return;
+        }
+        let name = Self::format_machine_name(hostname, label);
+        self.spawn_embed(
+            format!("{title}: {hostname}"),
+            format!("**{name}** was locked for {locked_minutes} minutes with **{game}** open. {what}."),
+            color,
+            vec![
+                ("Game".into(), game.clone(), true),
+                ("Signed in".into(), user.clone(), true),
             ],
         );
     }

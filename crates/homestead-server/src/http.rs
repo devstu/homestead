@@ -140,6 +140,7 @@ pub fn build_main_router(state: AppState) -> Router {
         .merge(crate::queue::routes())
         .merge(crate::pending::routes())
         .merge(crate::auto_update::routes())
+        .merge(crate::games::routes())
         .with_state(state)
 }
 
@@ -287,7 +288,8 @@ fn parse_agent_message(text: &str) -> serde_json::Result<AgentMessage> {
     match serde_json::from_str(text)? {
         report @ (AgentMessage::AgentHello { .. }
         | AgentMessage::Heartbeat(_)
-        | AgentMessage::ProfileReport { .. }) => clean(report),
+        | AgentMessage::ProfileReport { .. }
+        | AgentMessage::Games { .. }) => clean(report),
         other => Ok(other),
     }
 }
@@ -518,6 +520,7 @@ async fn handle_agent_socket(socket: WebSocket, state: AppState) {
             .notify_online(&machine_id, &hostname, initial_label.as_deref());
     }
     queue::deliver(&state, &machine_id);
+    crate::games::send_rule(&state, &machine_id);
 
     let (disconnect_tx, mut disconnect_rx) = tokio::sync::oneshot::channel::<()>();
     // Ping the agent too. Collecting a heartbeat can take minutes on a busy PC, but the agent still
@@ -720,6 +723,9 @@ async fn handle_agent_socket(socket: WebSocket, state: AppState) {
                         AdminPtyMessage::Close { exit_code, reason },
                     );
                     state.live.remove_pty_session(&session_id);
+                }
+                Ok(AgentMessage::Games { sessions, events }) => {
+                    crate::games::record(&state, &machine_id, sessions, events);
                 }
                 Ok(other) => {
                     debug!(?other, "ignoring unexpected agent message");
@@ -1340,6 +1346,7 @@ async fn admin_update_group(
         .db
         .update_group(&row.summary.machine_id, group.as_deref())
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    crate::games::send_rule(&state, &row.summary.machine_id);
     row.summary.group = group;
     row.summary.online = state.live.is_online(&row.summary.machine_id);
     if let Ok(Some(p)) = state.db.latest_profile(&row.summary.machine_id) {

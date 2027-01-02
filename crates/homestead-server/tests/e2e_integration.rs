@@ -9,8 +9,10 @@ use base64::{Engine as _, engine::general_purpose::STANDARD as B64};
 use futures_util::{SinkExt, StreamExt};
 use homestead_common::PROTOCOL_VERSION;
 use homestead_common::auth::{
-    approval_code, generate_ed25519_keypair, sha256_hex, sign_challenge, verifying_key_to_b64,
+    approval_code, generate_ed25519_keypair, sha256_hex, sign_challenge, signing_key_from_pem,
+    signing_key_to_pem, verifying_key_to_b64,
 };
+use homestead_common::games::{GameRule, MachineGames};
 use homestead_common::os::OsType;
 use homestead_common::protocol::{
     AdminPtyMessage, AgentMessage, AlertTestRequest, AlertTestResponse, AlertsStatusResponse,
@@ -2228,14 +2230,17 @@ async fn an_awake_agent_that_cannot_finish_a_heartbeat_stays_online() {
 
 type SeenJobs = Arc<Mutex<Vec<JobKind>>>;
 
-/// Enroll and connect an agent that says every job succeeded and remembers what it was sent.
+type AgentSocket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// Enroll and approve an agent. Returns its key and the hello it signs in with.
 /// `os` is the raw JSON value an agent reports; `None` leaves the field out, as older agents do.
-async fn connect_recording_agent(
+async fn enroll_agent(
     srv: &TestServer,
     hostname: &str,
     os: Option<&str>,
     remote_commands: bool,
-) -> SeenJobs {
+) -> (String, serde_json::Value) {
     let machine_id = format!("m-{hostname}");
     let (sk, vk) = generate_ed25519_keypair();
     let mut profile = serde_json::to_value(MachineProfile {
@@ -2283,9 +2288,14 @@ async fn connect_recording_agent(
         .unwrap();
     assert!(enrolled.status().is_success());
     approve_all(srv).await;
+    (signing_key_to_pem(&sk).unwrap(), hello)
+}
 
+async fn sign_in(srv: &TestServer, key_pem: &str, hello: &serde_json::Value) -> AgentSocket {
+    let sk = signing_key_from_pem(key_pem).unwrap();
+    let machine_id = hello["machine_id"].as_str().unwrap().to_string();
     let tls_cfg = Arc::new(build_client_tls_config(Some(&srv.tls_sha256)).unwrap());
-    let (ws, _) = connect_async_tls_with_config(
+    let (mut ws, _) = connect_async_tls_with_config(
         format!("{}/api/ws", srv.ws_base),
         None,
         false,
@@ -2293,20 +2303,30 @@ async fn connect_recording_agent(
     )
     .await
     .unwrap();
-    let (mut tx, mut rx) = ws.split();
-    tx.send(Message::Text(hello.to_string().into())).await.unwrap();
-    let challenge = rx.next().await.unwrap().unwrap().into_text().unwrap();
+    ws.send(Message::Text(hello.to_string().into())).await.unwrap();
+    let challenge = ws.next().await.unwrap().unwrap().into_text().unwrap();
     let ServerMessage::AuthChallenge { nonce } = serde_json::from_str(&challenge).unwrap() else {
         panic!("expected AuthChallenge, got {challenge}");
     };
     let signature_b64 = sign_challenge(&sk, &machine_id, &nonce);
     let auth = AgentMessage::AuthResponse { machine_id, nonce, signature_b64 };
-    tx.send(Message::Text(serde_json::to_string(&auth).unwrap().into()))
+    ws.send(Message::Text(serde_json::to_string(&auth).unwrap().into()))
         .await
         .unwrap();
-    let auth_ok = rx.next().await.unwrap().unwrap().into_text().unwrap();
+    let auth_ok = ws.next().await.unwrap().unwrap().into_text().unwrap();
     assert!(auth_ok.contains("auth_ok"), "got: {auth_ok}");
+    ws
+}
 
+/// Enroll and connect an agent that says every job succeeded and remembers what it was sent.
+async fn connect_recording_agent(
+    srv: &TestServer,
+    hostname: &str,
+    os: Option<&str>,
+    remote_commands: bool,
+) -> SeenJobs {
+    let (key, hello) = enroll_agent(srv, hostname, os, remote_commands).await;
+    let (mut tx, mut rx) = sign_in(srv, &key, &hello).await.split();
     let seen = SeenJobs::default();
     let seen_by_agent = seen.clone();
     tokio::spawn(async move {
@@ -2834,4 +2854,70 @@ async fn large_uploads_are_refused_before_they_are_read() {
             .unwrap();
         assert_eq!(resp.status(), 401);
     }
+}
+
+/// The rule and the report as they really travel, with a PC that comes back after the rule changed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pc_gets_the_rule_for_games_and_reports_back() {
+    async fn rule_sent(ws: &mut AgentSocket) -> Option<GameRule> {
+        loop {
+            let frame = tokio::time::timeout(Duration::from_secs(5), ws.next()).await;
+            let Message::Text(txt) = frame.expect("no rule arrived").unwrap().unwrap() else { continue };
+            if let Ok(ServerMessage::GameRule { rule }) = serde_json::from_str(&txt) {
+                return rule;
+            }
+        }
+    }
+    let srv = spawn_test_server().await;
+    let http = pinned_client(&srv.tls_sha256);
+    let games = |method: reqwest::Method, body: serde_json::Value| {
+        let request = http
+            .request(method, format!("{}/api/admin/machines/GAME-PC/games", srv.https_base))
+            .header("Authorization", format!("Bearer {}", srv.admin_token))
+            .json(&body);
+        async move { request.send().await.unwrap().json::<MachineGames>().await.unwrap() }
+    };
+
+    let (key, hello) = enroll_agent(&srv, "GAME-PC", Some("windows"), false).await;
+    let mut pc = sign_in(&srv, &key, &hello).await;
+    assert_eq!(rule_sent(&mut pc).await, None, "a PC is told when it has no rule");
+    let now = games(reqwest::Method::POST, json!({ "mode": "close", "games": ["Fortnite"] })).await;
+    assert!(now.online && now.sessions.is_empty());
+    assert_eq!(rule_sent(&mut pc).await, now.rule);
+
+    let report = json!({
+        "type": "games",
+        "sessions": [{
+            "user": "kid\u{7}",
+            "locked_since": "2027-01-01T10:00:00Z",
+            "games": [{ "name": "Fortnite", "since": null, "listed": true }],
+        }],
+        "events": [{
+            "at": "2027-01-01T10:30:00Z",
+            "user": "kid",
+            "game": "Fortnite",
+            "locked_minutes": 30,
+            "outcome": "not_closed",
+        }],
+    });
+    pc.send(Message::Text(report.to_string().into())).await.unwrap();
+    let mut seen = now;
+    for _ in 0..100 {
+        seen = games(reqwest::Method::GET, json!({})).await;
+        if !seen.events.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(seen.events.len(), 1);
+    assert_eq!(seen.sessions[0].games[0].name, "Fortnite");
+    assert_eq!(seen.sessions[0].user, "kid ", "no control characters");
+
+    // The rule changes while the PC is away.
+    drop(pc);
+    let rule = json!({ "mode": "close", "minutes": 60, "games": ["Roblox"] });
+    let now = games(reqwest::Method::POST, rule).await;
+    let mut pc = sign_in(&srv, &key, &hello).await;
+    assert!(now.rule.is_some());
+    assert_eq!(rule_sent(&mut pc).await, now.rule);
 }

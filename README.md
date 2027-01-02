@@ -15,6 +15,7 @@ The household in these screenshots is made up.
 - **Updates:** check for and install Windows updates, and update or install apps with winget, on one PC or all of them.
 - **Fix things from your chair:** run PowerShell, open a terminal, copy files, rename a PC, or make it show a message so you know which one it is.
 - **Power:** wake, sleep, restart or shut down a PC.
+- **Games left open:** close the games you list when a Windows PC has been locked for a while, so they stop downloading and keeping it awake. Off until you turn it on.
 - **PCs that are off:** a job can wait and run when the PC is next on.
 - **Alerts:** if you set it up, a Discord message when a PC runs low on disk space, has its antivirus turned off, needs updates, or goes on or off.
 - **You decide who joins:** a new PC gets nothing until you approve it, and a code shows that it is the PC you set up.
@@ -246,6 +247,29 @@ An accepted warning stays in the details but no longer counts in the grade, the 
 - Email needs `HOMESTEAD_SMTP_URL`, `HOMESTEAD_EMAIL_FROM` and `HOMESTEAD_EMAIL_TO` in `deploy/.env`. Without them, no summary is sent.
 - A check that does not finish is red. It is retried up to three times that week, at least an hour apart.
 - The script is built into the server, so changes to `check.ps1` need a server update.
+
+## Games left open
+
+A game left open on a locked PC can keep it awake and download for hours. A rule closes the games you list once a Windows PC has been locked for some time, 30 minutes unless you choose otherwise. There is no rule until you set one, in the **Games** tab of a PC or with:
+
+```bash
+homestead games                                            # every PC: its rule, and games open now
+homestead games KIDS-PC --set watch --game Fortnite        # only record what would be closed
+homestead games KIDS-PC --set close                        # the same rule, but close them
+homestead games --group family --set close --after 60 --game Fortnite --game Roblox
+homestead games KIDS-PC --set off                          # leave this PC out of its group's rule
+homestead games KIDS-PC                                    # details and what happened
+homestead games KIDS-PC --clear                            # remove the PC's own rule
+```
+
+- **Start with `watch`.** It closes nothing. It records what would be closed, and games that were left open but are not on your list.
+- Closing ends the game at once, as Task Manager does. **Progress that was not saved is lost**, so think twice about games that do not save on their own.
+- The PC follows the rule itself, also while the server is off. Unlocking starts the time again, and time asleep does not count. Someone whose session stays open after switching to another user counts as locked.
+- Games are found by the folders that Steam, Epic Games, Riot Games, the Xbox app and Roblox install into. `--game '*'` means every game found that way. Launchers are left alone.
+- To close any other program, list it by its file name without `.exe`. Minecraft Java Edition runs as `javaw`, like other Java programs. Parts of Windows are never closed.
+- A PC without a rule is not watched, and nothing about its games is sent or stored. With a rule, the server keeps what happened for 90 days.
+- If you set up Discord, it gets a message when a game was closed or would not close, but not for `watch`.
+- The PC's agent must be version 0.6.0 or newer.
 
 ## License
 
