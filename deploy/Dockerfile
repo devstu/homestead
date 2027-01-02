@@ -1,6 +1,8 @@
 # homestead-server, the homestead CLI, and the agents it hands out (x86_64).
 # Everything is compiled here on Linux, so no Windows machine is needed. The build stages run in parallel.
-FROM rust:1-bookworm AS source
+# Not simply `rust:1`: built with 1.101.0, the Windows agent crashes while it is being installed. Before raising this,
+# see that the `install` check on GitHub passes.
+FROM rust:1.100.1-bookworm AS source
 WORKDIR /src
 COPY Cargo.toml Cargo.lock LICENSE ./
 COPY .cargo/ .cargo/
