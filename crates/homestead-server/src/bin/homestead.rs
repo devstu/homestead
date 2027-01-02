@@ -26,6 +26,8 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{Connector, connect_async_tls_with_config};
 
+#[path = "../cli_games.rs"]
+mod cli_games;
 #[path = "../cli_health.rs"]
 mod cli_health;
 #[path = "../cli_pending.rs"]
@@ -315,6 +317,8 @@ enum Command {
     },
     /// Show PC health: an overview, or every detail for one machine or --all
     Health(cli_health::HealthArgs),
+    /// Close games left open on locked PCs: show or set the rule for a machine or a group
+    Games(cli_games::GamesArgs),
     /// Sync authorized SSH public keys to administrators_authorized_keys on a machine or --all
     SyncSshKeys {
         /// Sync keys across all online machines
@@ -1378,6 +1382,7 @@ async fn run() -> Result<()> {
             }
         }
         Command::Health(args) => cli_health::run(&ctx, args).await?,
+        Command::Games(args) => cli_games::run(&ctx, args).await?,
         Command::SyncSshKeys {
             all,
             filter,

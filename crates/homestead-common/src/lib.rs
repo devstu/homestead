@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod config;
+pub mod games;
 pub mod health;
 pub mod hostname;
 pub mod os;

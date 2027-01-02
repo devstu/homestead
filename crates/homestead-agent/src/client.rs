@@ -16,6 +16,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{Connector, connect_async_tls_with_config};
 use tracing::{debug, info, warn};
 
+use crate::games::Games;
 use crate::jobs;
 use crate::profile;
 use crate::pty::PtyManager;
@@ -106,6 +107,12 @@ pub async fn run_agent_loop(
         bail!("homestead.toml contains no server_urls");
     }
 
+    let games = Games::load(paths);
+    // Runs with or without a connection, and ends with this function.
+    let mut _background = tokio::task::JoinSet::<()>::new();
+    #[cfg(windows)]
+    _background.spawn(games.clone().watch(Arc::new(crate::games::ThisPc)));
+
     let mut backoff_secs = 1u64;
     let mut url_idx = 0usize;
 
@@ -122,7 +129,7 @@ pub async fn run_agent_loop(
         url_idx = url_idx.wrapping_add(1);
 
         info!(server = %base_url, machine_id = %identity.machine_id, "connecting to Homestead server");
-        match run_single_session(base_url, &cfg, &identity, &mut shutdown_rx).await {
+        match run_single_session(base_url, &cfg, &identity, &games, &mut shutdown_rx).await {
             Ok(SessionExit::Shutdown) => {
                 info!("agent session shut down cleanly");
                 return Ok(());
@@ -192,6 +199,7 @@ async fn run_single_session(
     base_url: &str,
     cfg: &AgentConfig,
     identity: &AgentIdentity,
+    games: &Arc<Games>,
     shutdown_rx: &mut watch::Receiver<bool>,
 ) -> Result<SessionExit> {
     let ws_base = base_url
@@ -298,6 +306,10 @@ async fn run_single_session(
         }
     });
 
+    let games_allowed = refusal(Feature::CloseGames, cfg.remote_commands).is_none();
+    let games_task =
+        games_allowed.then(|| tokio::spawn(games.clone().report(out_tx.clone())));
+
     let writer_task = tokio::spawn(async move {
         while let Some(msg) = out_rx.recv().await {
             match serde_json::to_string(&msg) {
@@ -383,6 +395,13 @@ async fn run_single_session(
                             Ok(ServerMessage::PtyClose { session_id, .. }) => {
                                 pty_mgr.close_session(&session_id);
                             }
+                            Ok(ServerMessage::GameRule { rule }) => {
+                                if games_allowed {
+                                    games.set_rule(rule);
+                                } else {
+                                    warn!("refused a rule for games");
+                                }
+                            }
                             Ok(other) => debug!(?other, "ignoring unexpected server message"),
                             Err(e) => warn!(error = %e, "failed to parse server message"),
                         }
@@ -399,6 +418,9 @@ async fn run_single_session(
 
     pty_mgr.close_all();
     hb_task.abort();
+    if let Some(task) = games_task {
+        task.abort();
+    }
     writer_task.abort();
 
     Ok(exit_reason)

@@ -3,6 +3,7 @@ pub mod bash;
 pub mod client;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod connected;
+pub mod games;
 pub mod jobs;
 #[cfg(any(target_os = "linux", test))]
 pub mod linux;
