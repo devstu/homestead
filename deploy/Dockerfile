@@ -1,7 +1,7 @@
 # homestead-server, the homestead CLI, and the agents it hands out (x86_64).
 # Everything is compiled here on Linux, so no Windows machine is needed. The build stages run in parallel.
-# Not simply `rust:1`: built with 1.101.0, the Windows agent crashes while it is being installed. Before raising this,
-# see that the `install` check on GitHub passes.
+# Not simply `rust:1`. From 1.101.0 on, Rust needs GNU binutils 2.44 for Windows programs, and bookworm has 2.40. The
+# agent then crashes whenever it starts: https://github.com/rust-lang/rust/issues/168322
 FROM rust:1.100.1-bookworm AS source
 WORKDIR /src
 COPY Cargo.toml Cargo.lock LICENSE ./
